@@ -94,6 +94,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { ZhaogangRequestError } from '@/api/zhaogang'
 import { getCodeStatsEntries, getCodeStatsMemberStatistics } from '@/api/zhaogangCodeStats'
 import type {
   ZhaogangCodeStatsMember, ZhaogangCodeStatsMemberStatistics, ZhaogangCodeStatsEntryPage,
@@ -146,15 +147,21 @@ const changeMember = (value: number) => {
   emit('update:selectedMemberId', value)
 }
 
-const load = async (retainData = false) => {
+const isTemporaryRequestError = (error: unknown) => error instanceof TypeError
+  || (error instanceof ZhaogangRequestError && (error.status >= 500 || error.code === 500))
+
+const load = async (background = false) => {
+  if (background && loading.value) return
   const current = ++sequence
-  if (!retainData) data.value = null
-  error.value = ''
+  if (!background) {
+    data.value = null
+    error.value = ''
+  }
   if (!props.workbenchTeamId || !props.selectedMemberId || !props.from || !props.to) {
     loading.value = false
     return
   }
-  loading.value = true
+  if (!background) loading.value = true
   try {
     const result = await getCodeStatsMemberStatistics({
       from: props.from,
@@ -162,25 +169,27 @@ const load = async (retainData = false) => {
       workbenchTeamId: props.workbenchTeamId,
       memberUserId: props.selectedMemberId
     })
-    if (current === sequence) data.value = result
+    if (current !== sequence) return
+    if (!background || JSON.stringify(result) !== JSON.stringify(data.value)) data.value = result
+    error.value = ''
   } catch (requestError) {
-    if (current === sequence) {
-      data.value = null
-      error.value = requestError instanceof Error ? requestError.message : '成员代码统计加载失败'
-    }
+    if (current !== sequence || (background && data.value && isTemporaryRequestError(requestError))) return
+    data.value = null
+    error.value = requestError instanceof Error ? requestError.message : '成员代码统计加载失败'
   } finally {
     if (current === sequence) loading.value = false
   }
 }
 
-const loadEntries = async () => {
+const loadEntries = async (background = false) => {
+  if (background && entriesLoading.value) return
   const current = ++entriesSequence
-  entriesError.value = ''
+  if (!background) entriesError.value = ''
   if (!props.workbenchTeamId || !props.selectedMemberId || !props.from || !props.to) {
     entriesLoading.value = false
     return
   }
-  entriesLoading.value = true
+  if (!background) entriesLoading.value = true
   try {
     const result = await getCodeStatsEntries({
       from: props.from, to: props.to, scope: 'WORKBENCH_TEAM',
@@ -197,13 +206,16 @@ const loadEntries = async () => {
     if (depotId.value !== null && !result.repositories.some(repo => repo.depotId === depotId.value)) {
       depotId.value = null
       pageNumber.value = 1
-      void loadEntries()
+      void loadEntries(background)
       return
     }
-    entries.value = result
-    repositories.value = result.repositories
+    if (!background || JSON.stringify(result) !== JSON.stringify(entries.value)) entries.value = result
+    if (!background || JSON.stringify(result.repositories) !== JSON.stringify(repositories.value)) {
+      repositories.value = result.repositories
+    }
+    entriesError.value = ''
   } catch (requestError) {
-    if (current !== entriesSequence) return
+    if (current !== entriesSequence || (background && entries.value && isTemporaryRequestError(requestError))) return
     entries.value = null
     entriesError.value = requestError instanceof Error ? requestError.message : '成员提交明细加载失败'
   } finally {
@@ -245,7 +257,7 @@ watch(() => [props.selectedMemberId, props.workbenchTeamId, props.from, props.to
   void loadEntries()
 }, { immediate: true })
 defineExpose({
-  refresh: async () => { await Promise.all([load(true), loadEntries()]) }
+  refresh: async () => { await Promise.all([load(true), loadEntries(true)]) }
 })
 onBeforeUnmount(() => { sequence += 1; entriesSequence += 1 })
 </script>
