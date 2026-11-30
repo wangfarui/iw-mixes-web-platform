@@ -36,6 +36,9 @@
       <p v-if="activeMonth?.stage === 'COMMITS'" class="banner-progress">
         正在遍历各分支，提交按仓库写入；发现全部分支不代表扫描完成。上方统计包含此前已保存的数据，此处显示本轮进度。
       </p>
+      <p v-if="coverage.unmatchedCommitCount" class="banner-progress">
+        当前范围有 {{ coverage.unmatchedCommitCount }} 次提交的作者未匹配到 Dev Hub 成员，成员统计仅计入已归属提交。
+      </p>
       <p v-if="coverage.partial" class="banner-cooldown">
         <template v-if="branchIssues">有 {{ branchIssues }} 个仓库的部分分支待复核。</template>
         <template v-if="repoReadIssues">有 {{ repoReadIssues }} 个仓库读取未完成。</template>

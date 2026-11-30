@@ -37,6 +37,7 @@
           <div><dt>失败 diff</dt><dd>{{ coverage.failedDiffCount }}</dd></div>
           <div><dt>排除合并提交</dt><dd>{{ coverage.excludedMergeCommitCount }}</dd></div>
           <div><dt>身份冲突</dt><dd>{{ coverage.identityConflictCount }}</dd></div>
+          <div v-if="coverage.unmatchedCommitCount"><dt>未归属提交</dt><dd>{{ coverage.unmatchedCommitCount }}</dd></div>
         </dl>
         <div v-if="coverage.memberIssues.length" class="scope-issues">
           <strong>成员覆盖提示</strong>
