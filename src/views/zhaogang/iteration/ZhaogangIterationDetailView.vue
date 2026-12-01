@@ -171,7 +171,9 @@
                 <span v-if="scope.row.issueType === 'USER_STORY'">开发团队：{{ scope.row.developmentTeam || '-' }}</span>
                 <span v-if="scope.row.issueType === 'USER_STORY'">DoD：{{ scope.row.definitionOfDone || '-' }}</span>
                 <span v-if="scope.row.issueType === 'SUB_TASK'">预估：{{ scope.row.estimatedHours ?? '-' }} h</span>
-                <span v-if="scope.row.issueType === 'SUB_TASK'">任务类型：{{ scope.row.taskType || '-' }}</span>
+                <span v-if="scope.row.issueType === 'SUB_TASK' && ignoredTaskTypeProjects && !ignoredTaskTypeProjects.has(scope.row.projectName)">
+                  任务类型：{{ scope.row.taskType || '-' }}
+                </span>
                 <span v-if="scope.row.issueType === 'DEFECT'">线上 Bug：{{ scope.row.onlineBug === undefined || scope.row.onlineBug === null ? '-' : scope.row.onlineBug ? '是' : '否' }}</span>
                 <span v-if="scope.row.issueType === 'DEFECT'">优先级：{{ scope.row.bugPriority || '-' }}</span>
                 <template v-if="scope.row.issueType === 'SUB_TASK'">
@@ -420,7 +422,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, Connection, CopyDocument, Delete, Edit, Expand, Link, Plus, RefreshRight, Search, Timer, UserFilled } from '@element-plus/icons-vue'
 import {
   addTeamIterationChildIssue, addTeamIterationCodingIssue, addTeamIterationRootIssue, bindTeamIterationIssue, deleteTeamIteration, getTeamIteration,
-  getTeamIterationIssueCreationOptions, getTeamIterationIssueStatusOptions, getTeamIterationMemberOptions, getTeamIterations, registerTeamIterationIssueWorklog,
+  getTeamIterationIssueCreationOptions, getTeamIterationIssueStatusOptions, getTeamIterationMemberOptions, getTeamIterationSettings, getTeamIterations, registerTeamIterationIssueWorklog,
   removeTeamIterationIssue, removeTeamIterationIssues, replaceTeamIterationMembers, retryTeamIterationIssueWorklog,
   searchTeamIterationParentIssues, syncTeamIterationCodingIssues, syncTeamIterationIssue, updateTeamIteration, updateTeamIterationIssueParent, updateTeamIterationIssueStatus
 } from '@/api/zhaogangIteration'
@@ -477,6 +479,7 @@ const refreshAfterWorklogDeletion = async () => {
   await load('工时已删除，事项汇总刷新失败，请稍后刷新')
 }
 const detail = ref<TeamIterationDetail>()
+const ignoredTaskTypeProjects = ref<Set<string>>()
 const selectedIterationId = ref<number>()
 const iterationOptions = ref<TeamIterationListItem[]>([])
 const iterationSelectorKeyword = ref('')
@@ -1251,7 +1254,11 @@ const roleLabel = (value: TeamIterationRole) => roleOptions.find(item => item.va
 const issueTagType = (value: TeamIterationIssueType) => value === 'DEFECT' ? 'danger' : value === 'USER_STORY' ? 'warning' : value === 'SUB_TASK' ? 'success' : value === 'TASK' ? 'info' : 'primary'
 const formatDate = (value: string) => value?.replace('T', ' ').slice(0, 16) || '未设置'
 
-onMounted(load)
+onMounted(async () => {
+  void load()
+  const settings = await getTeamIterationSettings().catch(() => undefined)
+  ignoredTaskTypeProjects.value = new Set(settings?.ignoreTaskTypeProjects)
+})
 onBeforeRouteLeave(() => !batchSubmitting.value)
 onBeforeRouteUpdate((to, from) => to.params.iterationId === from.params.iterationId || !batchSubmitting.value)
 watch(() => route.params.iterationId, () => {
