@@ -1,4 +1,4 @@
-import type { TeamIterationRole } from './zhaogangIteration'
+import type { TeamIterationIssuePriority, TeamIterationRequirementChildType, TeamIterationRole } from './zhaogangIteration'
 
 export type ZhaogangCodingRole = TeamIterationRole
 
@@ -48,6 +48,8 @@ export interface ZhaogangPreferences {
   planTableColumnWidths: Partial<Record<ZhaogangPlanTableColumnKey, number>>
   codingRole: ZhaogangCodingRole | null
   autoSyncCreatedChildIssue: boolean
+  defaultRequirementChildType: TeamIterationRequirementChildType
+  defaultSubTaskPriority: TeamIterationIssuePriority
 }
 
 export interface ZhaogangProject {

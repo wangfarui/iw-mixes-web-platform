@@ -1,4 +1,4 @@
-import type { TeamIterationIssue, TeamIterationIssueType } from '@/types/zhaogangIteration'
+import type { TeamIterationIssue, TeamIterationIssueType, TeamIterationRequirementChildType } from '@/types/zhaogangIteration'
 
 const manualChildTypes: Record<TeamIterationIssueType, TeamIterationIssueType[]> = {
   REQUIREMENT: ['USER_STORY', 'SUB_TASK'],
@@ -14,8 +14,9 @@ export const manualChildIssueTypes = (parentType: TeamIterationIssueType) =>
 export const canAddChildIssues = (parentType: TeamIterationIssueType) =>
   manualChildTypes[parentType].length > 0
 
-export const defaultManualChildIssueType = (parentType: TeamIterationIssueType) =>
-  manualChildTypes[parentType][0]
+export const defaultManualChildIssueType = (
+  parentType: TeamIterationIssueType, requirementDefault: TeamIterationRequirementChildType = 'SUB_TASK'
+) => parentType === 'REQUIREMENT' ? requirementDefault : manualChildTypes[parentType][0]
 
 export const canSyncWorkbenchIssueType = (issueType: TeamIterationIssueType) =>
   issueType !== 'REQUIREMENT' && issueType !== 'TASK'

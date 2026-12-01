@@ -51,6 +51,8 @@ assert.deepEqual(hierarchy.manualChildIssueTypes('USER_STORY'), ['SUB_TASK'])
 assert.equal(hierarchy.canAddChildIssues('TASK'), true)
 assert.equal(hierarchy.canAddChildIssues('SUB_TASK'), false)
 assert.equal(hierarchy.defaultManualChildIssueType('TASK'), 'SUB_TASK')
+assert.equal(hierarchy.defaultManualChildIssueType('REQUIREMENT'), 'SUB_TASK')
+assert.equal(hierarchy.defaultManualChildIssueType('REQUIREMENT', 'USER_STORY'), 'USER_STORY')
 assert.equal(hierarchy.canSyncWorkbenchIssueType('TASK'), false)
 const linkedRequirement = {
   id: 1, issueType: 'REQUIREMENT', source: 'CODING', syncStatus: 'SYNCED', issueCode: 7000, children: []
@@ -87,7 +89,7 @@ await build({
   logLevel: 'silent'
 })
 const preferencesModule = await import(pathToFileURL(preferencesOutfile).href)
-assert.equal(preferencesModule.defaultZhaogangPreferences().autoSyncCreatedChildIssue, false)
+assert.equal(preferencesModule.defaultZhaogangPreferences().autoSyncCreatedChildIssue, true)
 const preferenceStorage = new Map()
 globalThis.window = {
   localStorage: {
@@ -95,9 +97,20 @@ globalThis.window = {
     setItem: (key, value) => preferenceStorage.set(key, value)
   }
 }
-preferenceStorage.set('zhaogang:preferences:100', JSON.stringify({autoSyncCreatedChildIssue: true}))
+preferenceStorage.set('zhaogang:preferences:100', JSON.stringify({autoSyncCreatedChildIssue: false, planView: 'card'}))
 assert.equal(preferencesModule.loadZhaogangPreferences(100).autoSyncCreatedChildIssue, true)
-assert.equal(preferencesModule.loadZhaogangPreferences(101).autoSyncCreatedChildIssue, false)
+assert.equal(JSON.parse(preferenceStorage.get('zhaogang:preferences:100')).autoSyncCreatedChildIssue, true)
+const migratedPreferences = preferencesModule.loadZhaogangPreferences(100)
+assert.equal(migratedPreferences.planView, 'card')
+assert.equal(migratedPreferences.defaultRequirementChildType, 'SUB_TASK')
+assert.equal(migratedPreferences.defaultSubTaskPriority, '1')
+preferencesModule.saveZhaogangPreferences(100, {
+  ...migratedPreferences, autoSyncCreatedChildIssue: false, defaultRequirementChildType: 'USER_STORY', defaultSubTaskPriority: '3'
+})
+assert.deepEqual(preferencesModule.loadZhaogangPreferences(100), {
+  ...migratedPreferences, autoSyncCreatedChildIssue: false, defaultRequirementChildType: 'USER_STORY', defaultSubTaskPriority: '3'
+})
+assert.equal(preferencesModule.loadZhaogangPreferences(101).autoSyncCreatedChildIssue, true)
 
 const statusFilterOutfile = path.join(tempDir, 'iteration-issue-status-filter.mjs')
 await build({
@@ -250,7 +263,7 @@ const workbenchSource = await readFile(
   path.join(root, 'src/views/zhaogang/ZhaogangWorkbench.vue'),
   'utf8'
 )
-assert.match(workbenchSource, /v-model="preferences\.autoSyncCreatedChildIssue"/)
+assert.doesNotMatch(workbenchSource, /v-model="preferences\.autoSyncCreatedChildIssue"/)
 
 const iterationEditorSource = await readFile(
   path.join(root, 'src/views/zhaogang/iteration/components/IterationEditorDialog.vue'),

@@ -4,6 +4,7 @@ export type TeamIterationStage = 'NOT_STARTED' | 'DEVELOPING' | 'TESTING' | 'REL
 export type TeamIterationRole = 'PRODUCT' | 'BACKEND' | 'FRONTEND' | 'QA'
 export type TeamIterationIssueType = 'REQUIREMENT' | 'TASK' | 'USER_STORY' | 'SUB_TASK' | 'DEFECT'
 export type TeamIterationIssuePriority = '0' | '1' | '2' | '3'
+export type TeamIterationRequirementChildType = 'USER_STORY' | 'SUB_TASK'
 export type TeamIterationIssueSource = 'CODING' | 'WORKBENCH'
 export type TeamIterationIssueSyncStatus = 'NOT_REQUIRED' | 'PENDING' | 'SYNCING' | 'SYNCED' | 'FAILED' | 'UNKNOWN'
 
@@ -142,6 +143,13 @@ export interface TeamIterationIssueCreationOptions {
   definitionsOfDone: TeamIterationSelectionOption[]
   taskTypes: TeamIterationSelectionOption[]
   bugPriorities: TeamIterationSelectionOption[]
+  ignoreTaskType: boolean
+}
+
+export interface TeamIterationSettings {
+  canManage: boolean
+  ignoreTaskTypeProjects: string[]
+  ignoreTaskTypeProjectAliases?: Record<string, string>
 }
 
 export interface TeamIterationListItem {

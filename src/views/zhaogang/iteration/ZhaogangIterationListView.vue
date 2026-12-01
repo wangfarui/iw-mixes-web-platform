@@ -18,6 +18,7 @@
         <el-button :icon="Search" @click="reloadBoard">筛选</el-button>
       </div>
       <div class="toolbar-actions">
+        <el-button @click="settingsVisible = true">管理</el-button>
         <el-button type="primary" :icon="Plus" @click="editorVisible = true">新建迭代</el-button>
       </div>
     </header>
@@ -80,6 +81,7 @@
     </div>
 
     <IterationEditorDialog v-model="editorVisible" @created="created" />
+    <IterationSettingsDialog v-if="settingsVisible" v-model="settingsVisible" />
   </section>
 </template>
 
@@ -92,6 +94,7 @@ import draggable from 'vuedraggable'
 import { getTeamIterations, getTeamIterationTeamMembers, transitionTeamIteration } from '@/api/zhaogangIteration'
 import type { TeamIterationListItem, TeamIterationStage, TeamIterationUser } from '@/types/zhaogangIteration'
 import IterationEditorDialog from './components/IterationEditorDialog.vue'
+import IterationSettingsDialog from './components/IterationSettingsDialog.vue'
 
 interface ColumnState { items: TeamIterationListItem[], total: number, pageNumber: number, loading: boolean, finished: boolean }
 interface DragContext { sourceStage: TeamIterationStage, sourceIndex: number, item: TeamIterationListItem }
@@ -99,6 +102,7 @@ interface DragEvent { oldIndex?: number, newIndex?: number }
 
 const router = useRouter()
 const editorVisible = ref(false)
+const settingsVisible = ref(false)
 const keyword = ref('')
 const memberUserId = ref<number>()
 const membersLoading = ref(false)

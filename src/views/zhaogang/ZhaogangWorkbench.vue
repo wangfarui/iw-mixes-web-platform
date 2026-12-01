@@ -374,9 +374,6 @@
                         <el-radio-button value="card">卡片</el-radio-button>
                       </el-radio-group>
                     </el-form-item>
-                    <el-form-item label="新增子事项">
-                      <el-switch v-model="preferences.autoSyncCreatedChildIssue" active-text="默认同步 CODING" @change="savePreferences" />
-                    </el-form-item>
                     <el-form-item label="记住项目筛选">
                       <el-switch v-model="preferences.rememberProjectFilter" @change="changeRememberProjectFilter" />
                     </el-form-item>
@@ -946,7 +943,10 @@ const changeRememberProjectFilter = () => {
 
 const resetPreferences = () => {
   if (!session.value) return
-  preferences.value = { ...defaultZhaogangPreferences(), codingRole: preferences.value.codingRole }
+  const { codingRole, autoSyncCreatedChildIssue, defaultRequirementChildType, defaultSubTaskPriority } = preferences.value
+  preferences.value = {
+    ...defaultZhaogangPreferences(), codingRole, autoSyncCreatedChildIssue, defaultRequirementChildType, defaultSubTaskPriority
+  }
   savePreferences()
   favoriteOnly.value = false
   viewMode.value = preferences.value.planView

@@ -16,6 +16,7 @@ import type {
   TeamIterationQuery,
   TeamIterationReleasePlan,
   TeamIterationStage,
+  TeamIterationSettings,
   TeamIterationRegisterWorklogCommand,
   TeamIterationUpdateCommand,
   TeamIterationUpdateIssueCommand,
@@ -23,6 +24,17 @@ import type {
   TeamIterationTeamOption
 } from '@/types/zhaogangIteration'
 import { zhaogangRequest } from '@/api/zhaogang'
+
+export const getTeamIterationSettings = () => zhaogangRequest<TeamIterationSettings>('/iteration-settings')
+
+export const putIterationIgnoreTaskTypeProject = (projectName: string, alias: string) => zhaogangRequest<void>(
+  `/iteration-settings/ignore-task-type-projects/${encodeURIComponent(projectName)}`,
+  { method: 'PUT', body: JSON.stringify({ alias }) }
+)
+
+export const deleteIterationIgnoreTaskTypeProject = (projectName: string) => zhaogangRequest<void>(
+  `/iteration-settings/ignore-task-type-projects/${encodeURIComponent(projectName)}`, { method: 'DELETE' }
+)
 
 const queryString = (query: Record<string, unknown>) => {
   const params = new URLSearchParams()

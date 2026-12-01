@@ -8,6 +8,7 @@ export const codingRoleLabels: Record<ZhaogangCodingRole, string> = {
 }
 
 const storageKey = (userId: number) => `zhaogang:preferences:${userId}`
+const iterationDefaultsVersion = 1
 const planTableColumnKeys: ZhaogangPlanTableColumnKey[] = ['service', 'status', 'branch', 'builder', 'duration', 'startedAt']
 const planPageSizes: ZhaogangPlanPageSize[] = [10, 15, 20, 50]
 
@@ -31,14 +32,25 @@ export const defaultZhaogangPreferences = (): ZhaogangPreferences => ({
   planPageSize: 15,
   planTableColumnWidths: { service: 320 },
   codingRole: null,
-  autoSyncCreatedChildIssue: false
+  autoSyncCreatedChildIssue: true,
+  defaultRequirementChildType: 'SUB_TASK',
+  defaultSubTaskPriority: '1'
 })
 
 export const loadZhaogangPreferences = (userId: number): ZhaogangPreferences => {
   const defaults = defaultZhaogangPreferences()
   try {
     const raw = window.localStorage.getItem(storageKey(userId))
-    const value = raw ? JSON.parse(raw) as Partial<ZhaogangPreferences> : {}
+    const value = raw ? JSON.parse(raw) as Partial<ZhaogangPreferences> & { iterationDefaultsVersion?: number } : {}
+    if (raw && value.iterationDefaultsVersion !== iterationDefaultsVersion) {
+      value.autoSyncCreatedChildIssue = defaults.autoSyncCreatedChildIssue
+      value.iterationDefaultsVersion = iterationDefaultsVersion
+      try {
+        window.localStorage.setItem(storageKey(userId), JSON.stringify(value))
+      } catch {
+        // Continue with the migrated value when browser storage is unavailable.
+      }
+    }
     return {
       defaultTab: value.defaultTab === 'worklog' || value.defaultTab === 'calendar'
         || value.defaultTab === 'iteration' || value.defaultTab === 'team' || value.defaultTab === 'services'
@@ -60,7 +72,13 @@ export const loadZhaogangPreferences = (userId: number): ZhaogangPreferences => 
         : defaults.codingRole,
       autoSyncCreatedChildIssue: typeof value.autoSyncCreatedChildIssue === 'boolean'
         ? value.autoSyncCreatedChildIssue
-        : defaults.autoSyncCreatedChildIssue
+        : defaults.autoSyncCreatedChildIssue,
+      defaultRequirementChildType: value.defaultRequirementChildType === 'USER_STORY'
+        ? value.defaultRequirementChildType
+        : defaults.defaultRequirementChildType,
+      defaultSubTaskPriority: value.defaultSubTaskPriority === '0' || value.defaultSubTaskPriority === '2' || value.defaultSubTaskPriority === '3'
+        ? value.defaultSubTaskPriority
+        : defaults.defaultSubTaskPriority
     }
   } catch {
     return defaults
@@ -72,7 +90,7 @@ export const saveZhaogangPreferences = (
 ) => {
   const legacyRole = discardLegacyRole ? null : loadZhaogangPreferences(userId).codingRole
   const stored = legacyRole ? { ...preferences, codingRole: legacyRole } : preferences
-  window.localStorage.setItem(storageKey(userId), JSON.stringify(stored))
+  window.localStorage.setItem(storageKey(userId), JSON.stringify({ ...stored, iterationDefaultsVersion }))
 }
 
 export const discardLegacyCodingRole = (userId: number) => {

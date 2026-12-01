@@ -335,9 +335,9 @@
               </div>
             </template>
             <template v-if="childForm.issueType === 'SUB_TASK'">
-              <div class="sub-task-field-row">
+              <div class="sub-task-field-row" :class="{ 'without-task-type': creationOptions.ignoreTaskType }">
                 <IterationHoursInput v-model="childForm.estimatedHours" label="预估工时（小时）" />
-                <el-form-item label="任务类型" required>
+                <el-form-item v-if="!creationOptions.ignoreTaskType" label="任务类型" required>
                   <el-input v-if="!childParent" v-model="childForm.taskType" maxlength="128" />
                   <el-select v-else v-model="childForm.taskType" filterable class="task-type-control"><el-option v-for="item in creationOptions.taskTypes" :key="item.value" :label="item.label" :value="item.value" /></el-select>
                 </el-form-item>
@@ -387,6 +387,8 @@
       :iteration-id="id()"
       :parent-issue="batchParent"
       :coding-role="preferencesRef?.codingRole"
+      :default-sync-to-coding="preferencesRef?.autoSyncCreatedChildIssue ?? true"
+      :priority="preferencesRef?.defaultSubTaskPriority ?? defaultSubTaskPriority"
       @submitted="refreshAfterBatchEntry"
       @closed="batchParent = undefined"
     />
@@ -514,7 +516,9 @@ const childCodingUrl = ref('')
 const childSyncToCoding = ref(false)
 const creationOptionsLoading = ref(false)
 let creationOptionsRequestId = 0
-const creationOptions = reactive<TeamIterationIssueCreationOptions>({ issueType: 'SUB_TASK', developmentTeams: [], definitionsOfDone: [], taskTypes: [], bugPriorities: [] })
+const creationOptions = reactive<TeamIterationIssueCreationOptions>({
+  issueType: 'SUB_TASK', developmentTeams: [], definitionsOfDone: [], taskTypes: [], bugPriorities: [], ignoreTaskType: false
+})
 const worklogDialogVisible = ref(false)
 const worklogIssue = ref<TeamIterationIssue>()
 const parentDialogVisible = ref(false)
@@ -559,7 +563,10 @@ const childSubmitEnabled = computed(() => {
   if (childMode.value === 'LINK') return extractCodingIssueUrls(childCodingUrl.value).length > 0
   if (!childForm.title.trim()) return false
   if (childForm.issueType === 'USER_STORY') return Boolean(childForm.developmentTeam.trim() && childForm.definitionOfDone.trim())
-  if (childForm.issueType === 'SUB_TASK') return childForm.estimatedHours !== undefined && Boolean(childForm.taskType.trim() && childForm.priority)
+  if (childForm.issueType === 'SUB_TASK') {
+    return childForm.estimatedHours !== undefined && Boolean(childForm.priority)
+      && (creationOptions.ignoreTaskType || Boolean(childForm.taskType.trim()))
+  }
   if (childForm.issueType === 'DEFECT') return Boolean(childForm.bugPriority)
   return true
 })
@@ -926,7 +933,8 @@ const saveIssueStatus = async (issue: TeamIterationIssue, statusId: number) => {
 
 const resetTypedCreationFields = () => Object.assign(childForm, {
   developmentTeam: '', definitionOfDone: '', estimatedHours: 1, taskType: '',
-  priority: defaultSubTaskPriority, onlineBug: false, bugPriority: '中'
+  priority: (childParent.value && preferencesRef?.value.defaultSubTaskPriority) || defaultSubTaskPriority,
+  onlineBug: false, bugPriority: '中'
 })
 
 const openIssueCreation = (issueType: TeamIterationIssueType, parent?: TeamIterationIssue) => {
@@ -935,14 +943,14 @@ const openIssueCreation = (issueType: TeamIterationIssueType, parent?: TeamItera
   childCodingUrl.value = ''
   Object.assign(childForm, { issueType, title: '', description: '' })
   resetTypedCreationFields()
-  childSyncToCoding.value = childAutoSyncAvailability.value.enabled && Boolean(preferencesRef?.value.autoSyncCreatedChildIssue)
+  childSyncToCoding.value = childAutoSyncAvailability.value.enabled && (preferencesRef?.value.autoSyncCreatedChildIssue ?? true)
   childDialogVisible.value = true
   void loadCreationOptions()
 }
 
 const openRootIssueEditor = () => openIssueCreation('REQUIREMENT')
 const openChildEditor = (issue: TeamIterationIssue) => {
-  const defaultType = defaultManualChildIssueType(issue.issueType)
+  const defaultType = defaultManualChildIssueType(issue.issueType, preferencesRef?.value.defaultRequirementChildType)
   if (defaultType) openIssueCreation(defaultType, issue)
 }
 
@@ -991,7 +999,7 @@ const saveChildIssue = async () => {
         developmentTeam: childForm.issueType === 'USER_STORY' ? childForm.developmentTeam : undefined,
         definitionOfDone: childForm.issueType === 'USER_STORY' ? childForm.definitionOfDone : undefined,
         estimatedHours: childForm.issueType === 'SUB_TASK' ? childForm.estimatedHours : undefined,
-        taskType: childForm.issueType === 'SUB_TASK' ? childForm.taskType : undefined,
+        taskType: childForm.issueType === 'SUB_TASK' && !creationOptions.ignoreTaskType ? childForm.taskType : undefined,
         priority: childForm.issueType === 'SUB_TASK' ? childForm.priority : undefined,
         onlineBug: childForm.issueType === 'DEFECT' ? childForm.onlineBug : undefined,
         bugPriority: childForm.issueType === 'DEFECT' ? childForm.bugPriority : undefined
@@ -1015,7 +1023,8 @@ const saveChildIssue = async () => {
 const loadCreationOptions = async () => {
   const requestId = ++creationOptionsRequestId
   const issueType = childForm.issueType
-  Object.assign(creationOptions, { issueType, developmentTeams: [], definitionsOfDone: [], taskTypes: [], bugPriorities: [] })
+  Object.assign(creationOptions, { issueType, developmentTeams: [], definitionsOfDone: [], taskTypes: [],
+    bugPriorities: [], ignoreTaskType: false })
   creationOptionsLoading.value = false
   const parent = childParent.value
   if (!parent || childMode.value !== 'CREATE') return
@@ -1036,7 +1045,7 @@ const loadCreationOptions = async () => {
         normalizeLabel(item.label) === '上线完成' || normalizeLabel(item.value) === '上线完成')
       childForm.developmentTeam ||= matchingTeam?.value || creationOptions.developmentTeams[0]?.value || ''
       childForm.definitionOfDone ||= releasedDoD?.value || creationOptions.definitionsOfDone[0]?.value || ''
-    } else if (issueType === 'SUB_TASK') {
+    } else if (issueType === 'SUB_TASK' && !creationOptions.ignoreTaskType) {
       childForm.taskType ||= preferredIterationTaskType(creationOptions.taskTypes, preferencesRef?.value.codingRole)
         || creationOptions.taskTypes[0]?.value || ''
     }
@@ -1053,7 +1062,7 @@ watch(() => childForm.issueType, () => {
 })
 watch(childMode, () => { if (childDialogVisible.value) void loadCreationOptions() })
 watch(() => childAutoSyncAvailability.value.enabled, enabled => {
-  childSyncToCoding.value = enabled && Boolean(preferencesRef?.value.autoSyncCreatedChildIssue)
+  childSyncToCoding.value = enabled && (preferencesRef?.value.autoSyncCreatedChildIssue ?? true)
 })
 watch(availableIssueStatusFilterValues, availableValues => {
   const retainedFilters = issueStatusFilters.value.filter(value => availableValues.has(value))
@@ -1326,6 +1335,8 @@ watch(() => route.params.iterationId, () => {
 .child-sync-reason { color: #8994a5; font-size: 12px; line-height: 1.4; }
 .issue-type-select { width: 180px; }
 .sub-task-field-row { display: grid; grid-template-columns: 140px minmax(0, 1fr) 120px; gap: 16px; align-items: start; }
+.sub-task-field-row.without-task-type { grid-template-columns: 140px 120px; }
+@media(max-width:640px){.sub-task-field-row.without-task-type{grid-template-columns:1fr}}
 .task-type-control { width: 220px; }
 .story-field-row { display: grid; grid-template-columns: repeat(2,minmax(0,220px)); gap: 16px; }
 .story-field-row :deep(.el-select) { width: 100%; }

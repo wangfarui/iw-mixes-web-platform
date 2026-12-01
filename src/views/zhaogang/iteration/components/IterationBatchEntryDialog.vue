@@ -31,13 +31,20 @@
     <template v-else>
       <div class="batch-settings">
         <el-switch
-          v-model="autoRegister"
-          aria-label="自动登记当天工时"
-          active-text="自动登记当天工时"
+          v-model="syncToCoding"
+          aria-label="同步到 CODING"
+          active-text="同步到 CODING"
           :disabled="!autoSync.enabled"
         />
-        <span>{{ autoSync.enabled ? '新建的子工作项将同步到 CODING' : autoSync.reason + '，无法自动登记工时' }}</span>
-        <span v-if="autoSync.enabled && autoRegister">工时登记成功后，子工作项的 CODING 状态将设为「已完成」</span>
+        <span v-if="!autoSync.enabled">{{ autoSync.reason }}</span>
+        <el-switch
+          :model-value="syncToCoding && autoRegister"
+          aria-label="自动登记当天工时"
+          active-text="自动登记当天工时"
+          :disabled="!syncToCoding"
+          @update:model-value="autoRegister = Boolean($event)"
+        />
+        <span v-if="syncToCoding && autoRegister">工时登记成功后，子工作项的 CODING 状态将设为「已完成」</span>
       </div>
       <div v-if="optionsError" class="batch-options-error">
         <el-alert :title="optionsError" type="error" :closable="false" show-icon />
@@ -45,12 +52,13 @@
       </div>
       <el-form label-position="top" @submit.prevent="submit">
         <div class="batch-rows">
-          <div v-for="(row, index) in rows" :key="row.id" class="batch-row" role="group" :aria-label="`第 ${index + 1} 行`">
+          <div v-for="(row, index) in rows" :key="row.id" class="batch-row"
+            :class="{ 'without-task-type': ignoreTaskType }" role="group" :aria-label="`第 ${index + 1} 行`">
             <el-form-item label="标题" required class="batch-title">
               <el-input v-model="row.title" maxlength="256" placeholder="输入子工作项标题" />
             </el-form-item>
             <IterationHoursInput v-model="row.estimatedHours" label="预估工时（小时）" />
-            <el-form-item label="任务类型" required>
+            <el-form-item v-if="!ignoreTaskType" label="任务类型" required>
               <el-select
                 v-model="row.taskType"
                 placeholder="选择任务类型"
@@ -96,9 +104,8 @@ import {
   registerTeamIterationIssueWorklog, updateTeamIterationIssueStatus
 } from '@/api/zhaogangIteration'
 import type { ZhaogangCodingRole } from '@/types/zhaogang'
-import type { TeamIterationIssue, TeamIterationIssueWorklog, TeamIterationSelectionOption } from '@/types/zhaogangIteration'
+import type { TeamIterationIssue, TeamIterationIssuePriority, TeamIterationIssueWorklog, TeamIterationSelectionOption } from '@/types/zhaogangIteration'
 import { childIssueAutoSyncAvailability, codingBacked } from '../iterationIssueHierarchy'
-import { defaultSubTaskPriority } from '../iterationIssuePriority'
 import { preferredIterationTaskType } from '../iterationTaskType'
 import IterationHoursInput from './IterationHoursInput.vue'
 
@@ -106,6 +113,8 @@ const props = defineProps<{
   iterationId: number
   parentIssue: TeamIterationIssue
   codingRole?: ZhaogangCodingRole | null
+  defaultSyncToCoding: boolean
+  priority: TeamIterationIssuePriority
 }>()
 const emit = defineEmits<{
   closed: []
@@ -129,9 +138,11 @@ interface BatchResult {
 
 const visible = ref(true)
 const autoSync = computed(() => childIssueAutoSyncAvailability(props.parentIssue, 'SUB_TASK'))
-const autoRegister = ref(autoSync.value.enabled)
+const syncToCoding = ref(autoSync.value.enabled && props.defaultSyncToCoding)
+const autoRegister = ref(true)
 const rows = ref<BatchRow[]>([])
 const taskTypes = ref<TeamIterationSelectionOption[]>([])
+const ignoreTaskType = ref(false)
 const optionsLoading = ref(false)
 const optionsError = ref('')
 const defaultTaskType = computed(() => preferredIterationTaskType(taskTypes.value, props.codingRole))
@@ -141,8 +152,8 @@ const createdCount = ref(0)
 const problemCount = computed(() => results.value.filter(result => result.status !== 'success').length)
 const commands = computed(() => rows.value.flatMap(({ title, estimatedHours, taskType }) => {
   const trimmedTitle = title.trim()
-  return trimmedTitle && estimatedHours !== undefined && taskType
-    ? [{ title: trimmedTitle, estimatedHours, taskType }]
+  return trimmedTitle && estimatedHours !== undefined && (ignoreTaskType.value || taskType)
+    ? [{ title: trimmedTitle, estimatedHours, taskType: ignoreTaskType.value ? undefined : taskType }]
     : []
 }))
 const canSubmit = computed(() =>
@@ -164,8 +175,9 @@ const loadTaskTypes = async () => {
   optionsLoading.value = true
   try {
     const options = await getTeamIterationIssueCreationOptions(props.iterationId, props.parentIssue.id, 'SUB_TASK')
+    ignoreTaskType.value = Boolean(options.ignoreTaskType)
     taskTypes.value = options.taskTypes
-    if (!taskTypes.value.length) {
+    if (!ignoreTaskType.value && !taskTypes.value.length) {
       optionsError.value = '没有可选的任务类型'
       return
     }
@@ -180,8 +192,8 @@ const loadTaskTypes = async () => {
 const submit = async () => {
   if (!canSubmit.value) return
   const { iterationId, parentIssue } = props
-  const syncToCoding = autoSync.value.enabled
-  const registerHours = syncToCoding && autoRegister.value
+  const shouldSync = autoSync.value.enabled && syncToCoding.value
+  const registerHours = shouldSync && autoRegister.value
   const registeredAt = new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23'
   }).format(new Date()).replace(' ', 'T')
@@ -195,7 +207,7 @@ const submit = async () => {
       let issue: TeamIterationIssue
       try {
         issue = await addTeamIterationChildIssue(iterationId, parentIssue.id, {
-          ...command, issueType: 'SUB_TASK', priority: defaultSubTaskPriority, syncToCoding
+          ...command, issueType: 'SUB_TASK', priority: props.priority, syncToCoding: shouldSync
         })
       } catch (error) {
         const rejected = error instanceof ZhaogangRequestError && error.status < 500 && error.code !== undefined && error.code < 500
@@ -210,7 +222,7 @@ const submit = async () => {
       if (unmounted) return
       createdCount.value++
       const result = { title, issueCode: issue.issueCode }
-      if (!syncToCoding) {
+      if (!shouldSync) {
         results.value.push({ ...result, status: 'success', message: '已创建到 Dev Hub' })
         continue
       }
@@ -297,6 +309,8 @@ onBeforeUnmount(() => { unmounted = true })
   padding: 0 2px;
 }
 .batch-row :deep(.el-select) { width: 100%; }
+.batch-row.without-task-type { grid-template-columns: minmax(0, 1fr) minmax(135px, 0.38fr) 24px; }
+.batch-row.without-task-type .batch-remove { grid-column: -2; }
 .batch-row + .batch-row :deep(.el-form-item__label) {
   position: absolute;
   width: 1px;
@@ -318,6 +332,7 @@ onBeforeUnmount(() => { unmounted = true })
 
 @media (max-width: 640px) {
   .batch-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 24px; }
+  .batch-row.without-task-type { grid-template-columns: minmax(0, 1fr) 24px; }
   .batch-title { grid-column: 1 / -1; }
 }
 </style>

@@ -47,7 +47,7 @@
           <el-form-item label="预估工时（小时）" required>
             <el-input-number v-model="form.estimatedHours" :min="0.01" :max="9999.99" :precision="2" :step="0.5" controls-position="right" class="full-control" />
           </el-form-item>
-          <el-form-item label="任务类型" required>
+          <el-form-item v-if="!options.ignoreTaskType" label="任务类型" required>
             <el-input v-if="localFields" v-model="form.taskType" maxlength="128" />
             <el-select v-else v-model="form.taskType" filterable class="full-control">
               <el-option v-for="item in optionsFor('taskTypes', form.taskType)" :key="item.value" :label="item.label" :value="item.value" />
@@ -106,7 +106,7 @@ type OptionKey = 'developmentTeams' | 'definitionsOfDone' | 'taskTypes' | 'bugPr
 const saving = ref(false)
 const optionsLoading = ref(false)
 const options = reactive<TeamIterationIssueCreationOptions>({
-  issueType: 'REQUIREMENT', developmentTeams: [], definitionsOfDone: [], taskTypes: [], bugPriorities: []
+  issueType: 'REQUIREMENT', developmentTeams: [], definitionsOfDone: [], taskTypes: [], bugPriorities: [], ignoreTaskType: false
 })
 const form = reactive({
   title: '', description: '', prototypeUrl: '', developmentTeam: '', definitionOfDone: '', estimatedHours: 1,
@@ -124,14 +124,16 @@ const submitEnabled = computed(() => {
   if (prototypeError.value) return false
   if (!form.title.trim() || !props.issue) return false
   if (props.issue.issueType === 'USER_STORY') return Boolean(form.developmentTeam.trim() && form.definitionOfDone.trim())
-  if (props.issue.issueType === 'SUB_TASK') return form.estimatedHours > 0 && Boolean(form.taskType.trim() && form.priority)
+  if (props.issue.issueType === 'SUB_TASK') {
+    return form.estimatedHours > 0 && Boolean(form.priority) && (options.ignoreTaskType || Boolean(form.taskType.trim()))
+  }
   if (props.issue.issueType === 'DEFECT') return Boolean(form.bugPriority)
   return true
 })
 
 const resetOptions = () => Object.assign(options, {
   issueType: props.issue?.issueType || 'REQUIREMENT',
-  developmentTeams: [], definitionsOfDone: [], taskTypes: [], bugPriorities: []
+  developmentTeams: [], definitionsOfDone: [], taskTypes: [], bugPriorities: [], ignoreTaskType: false
 })
 
 const loadOptions = async () => {
@@ -164,7 +166,7 @@ const save = async () => {
       developmentTeam: props.issue.issueType === 'USER_STORY' ? form.developmentTeam : undefined,
       definitionOfDone: props.issue.issueType === 'USER_STORY' ? form.definitionOfDone : undefined,
       estimatedHours: props.issue.issueType === 'SUB_TASK' ? form.estimatedHours : undefined,
-      taskType: props.issue.issueType === 'SUB_TASK' ? form.taskType : undefined,
+      taskType: props.issue.issueType === 'SUB_TASK' && !options.ignoreTaskType ? form.taskType : undefined,
       priority: props.issue.issueType === 'SUB_TASK' ? form.priority || undefined : undefined,
       onlineBug: props.issue.issueType === 'DEFECT' ? form.onlineBug : undefined,
       bugPriority: props.issue.issueType === 'DEFECT' ? form.bugPriority : undefined
