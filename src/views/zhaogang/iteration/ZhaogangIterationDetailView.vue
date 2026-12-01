@@ -181,11 +181,12 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="160" fixed="right">
+          <el-table-column label="操作" width="220" fixed="right">
             <template #default="scope">
               <div v-if="detail.permissions.canEdit" class="issue-actions">
               <el-button link type="primary" :icon="Edit" @click="openIssueEditor(scope.row)">编辑</el-button>
               <el-button v-if="canAddChildren(scope.row)" link type="primary" @click="openChildEditor(scope.row)">+子事项</el-button>
+              <el-button v-if="canAddChildren(scope.row)" link type="primary" @click="batchParent = scope.row">批量录入</el-button>
               <el-dropdown trigger="click" @command="handleIssueCommand">
                 <el-button link type="primary">更多</el-button>
                 <template #dropdown>
@@ -380,6 +381,16 @@
       <p v-if="parentError" class="warning-text parent-error">{{ parentError }}</p>
     </el-dialog>
 
+    <IterationBatchEntryDialog
+      v-if="batchParent"
+      v-model:submitting="batchSubmitting"
+      :iteration-id="id()"
+      :parent-issue="batchParent"
+      :coding-role="preferencesRef?.codingRole"
+      @submitted="refreshAfterBatchEntry"
+      @closed="batchParent = undefined"
+    />
+
     <el-dialog v-model="worklogDialogVisible" title="登记工时" width="min(520px, calc(100% - 28px))">
       <el-form label-position="top">
         <el-form-item label="子工作项"><el-input :model-value="worklogIssue?.title" disabled /></el-form-item>
@@ -402,7 +413,7 @@
 
 <script setup lang="ts">
 import { computed, inject, onMounted, reactive, ref, watch, type Ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, Connection, CopyDocument, Delete, Edit, Expand, Link, Plus, RefreshRight, Search, Timer, UserFilled } from '@element-plus/icons-vue'
 import {
@@ -416,6 +427,7 @@ import type {
   TeamIterationParentIssueOption, TeamIterationReleasePlan, TeamIterationSelectionOption, TeamIterationStage, TeamIterationTeamOption, TeamIterationUser
 } from '@/types/zhaogangIteration'
 import type { ZhaogangPreferences } from '@/types/zhaogang'
+import IterationBatchEntryDialog from './components/IterationBatchEntryDialog.vue'
 import IterationIssueWorklogsDialog from './components/IterationIssueWorklogsDialog.vue'
 import IterationRemoveIssuesDialog from './components/IterationRemoveIssuesDialog.vue'
 import type { TeamIterationCodingSyncFailure } from '@/types/zhaogangIteration'
@@ -424,6 +436,7 @@ import IterationIssueEditorDialog from './components/IterationIssueEditorDialog.
 import IterationPrototypeLinkDialog from './components/IterationPrototypeLinkDialog.vue'
 import { prototypeLinkError } from './iterationPrototypeLink'
 import { defaultSubTaskPriority, subTaskPriorityOptions } from './iterationIssuePriority'
+import { preferredIterationTaskType } from './iterationTaskType'
 import IterationReleasePanel from './components/IterationReleasePanel.vue'
 import {
   formatCodingIssueAssociationResult,
@@ -494,6 +507,8 @@ const statusOptionsByIssue = reactive<Record<number, TeamIterationSelectionOptio
 const statusValueByIssue = reactive<Record<number, number | undefined>>({})
 const childDialogVisible = ref(false)
 const childParent = ref<TeamIterationIssue>()
+const batchParent = ref<TeamIterationIssue>()
+const batchSubmitting = ref(false)
 const childMode = ref<'CREATE' | 'LINK'>('CREATE')
 const childCodingUrl = ref('')
 const childSyncToCoding = ref(false)
@@ -776,6 +791,12 @@ const expandIssueAfterChildAdded = (issueId: number) => {
 
 const issueSaved = () => { void load() }
 
+const refreshAfterBatchEntry = async (iterationId: number, parentIssueId: number) => {
+  if (id() !== iterationId) return
+  await load('批量录入后刷新详情失败，请稍后刷新')
+  if (id() === iterationId) expandIssueAfterChildAdded(parentIssueId)
+}
+
 const findIssueByCode = (issues: TeamIterationIssue[], issueCode: number): TeamIterationIssue | undefined => {
   for (const issue of issues) {
     if (issue.issueCode === issueCode) return issue
@@ -1016,15 +1037,8 @@ const loadCreationOptions = async () => {
       childForm.developmentTeam ||= matchingTeam?.value || creationOptions.developmentTeams[0]?.value || ''
       childForm.definitionOfDone ||= releasedDoD?.value || creationOptions.definitionsOfDone[0]?.value || ''
     } else if (issueType === 'SUB_TASK') {
-      const roleTaskLabels: Record<TeamIterationRole, string> = {
-        PRODUCT: '需求任务', BACKEND: '开发任务', FRONTEND: '开发任务', QA: '测试任务'
-      }
-      const targetLabel = preferencesRef?.value?.codingRole ? roleTaskLabels[preferencesRef.value.codingRole] : undefined
-      const normalizeLabel = (value: string) => value.trim().replace(/\s+/g, '').toLowerCase()
-      const preferredTaskType = targetLabel
-        ? creationOptions.taskTypes.find(item => normalizeLabel(item.label) === normalizeLabel(targetLabel) || normalizeLabel(item.value) === normalizeLabel(targetLabel))
-        : undefined
-      childForm.taskType ||= preferredTaskType?.value || creationOptions.taskTypes[0]?.value || ''
+      childForm.taskType ||= preferredIterationTaskType(creationOptions.taskTypes, preferencesRef?.value.codingRole)
+        || creationOptions.taskTypes[0]?.value || ''
     }
   } catch (error) {
     if (requestId === creationOptionsRequestId) {
@@ -1229,11 +1243,14 @@ const issueTagType = (value: TeamIterationIssueType) => value === 'DEFECT' ? 'da
 const formatDate = (value: string) => value?.replace('T', ' ').slice(0, 16) || '未设置'
 
 onMounted(load)
+onBeforeRouteLeave(() => !batchSubmitting.value)
+onBeforeRouteUpdate((to, from) => to.params.iterationId === from.params.iterationId || !batchSubmitting.value)
 watch(() => route.params.iterationId, () => {
   worklogDetailsVisible.value = false; removeIssuesVisible.value = false; removeFailuresVisible.value = false
   prototypeVisible.value = false
   bindingVisible.value = false
   childDialogVisible.value = false
+  batchParent.value = undefined
   void load()
 })
 </script>
