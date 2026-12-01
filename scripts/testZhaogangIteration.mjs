@@ -140,12 +140,13 @@ assert.deepEqual(statusGroups.map(group => [group.label, group.options.map(optio
   ['用户故事', ['开发中']],
   ['子工作项', ['已完成', '无 CODING 状态']]
 ])
-const filteredStatusIssues = statusFilter.filterIterationIssueTree(statusIssues, ['SUB_TASK::已完成'])
+const customStatus = (...statusValues) => ({ view: 'custom', statusValues })
+const filteredStatusIssues = statusFilter.filterIterationIssueTree(statusIssues, customStatus('SUB_TASK::已完成'))
 assert.equal(filteredStatusIssues.length, 1)
 assert.equal(filteredStatusIssues[0].children.length, 1)
 assert.deepEqual(filteredStatusIssues[0].children[0].children.map(issue => issue.id), [3])
 assert.equal(statusFilter.iterationIssueStatusMatchCount(statusIssues, ['SUB_TASK::已完成']), 1)
-const filteredStoryIssues = statusFilter.filterIterationIssueTree(statusIssues, ['USER_STORY::开发中'])
+const filteredStoryIssues = statusFilter.filterIterationIssueTree(statusIssues, customStatus('USER_STORY::开发中'))
 assert.equal(filteredStoryIssues[0].children[0].id, 2)
 assert.equal(statusFilter.iterationIssueStatusMatchCount(statusIssues, ['USER_STORY::开发中']), 1)
 assert.deepEqual(statusFilter.iterationIssueParentIds(statusIssues), [1, 2])
@@ -157,6 +158,37 @@ const refreshedStatusIssues = [...statusIssues, {
   }]
 }]
 assert.deepEqual(statusFilter.retainExpandedIterationIssueIds([2], refreshedStatusIssues), [2])
+
+const issue = (id, issueType, attributes = {}) => ({ id, issueType, statusName: '', worklogs: [], children: [], ...attributes })
+const subTask = (id, assigneeUserId, statusName, recordedWorklogCount) => issue(id, 'SUB_TASK', {
+  assigneeUserId, statusName, recordedWorklogCount, assigneeName: '同名成员'
+})
+const issuesByAssignee = [
+  issue(10, 'REQUIREMENT', { assigneeUserId: 20, children: [
+    issue(11, 'USER_STORY', { children: [
+      subTask(12, 10, '已完成', 1), subTask(13, 10, '已完成', 0), subTask(14, 10, '处理中', 1),
+      subTask(15, 20, '已完成', 1), subTask(16, null, '', 0),
+      issue(17, 'DEFECT', { assigneeUserId: 10, statusName: '已完成' }),
+      issue(18, 'DEFECT', { assigneeUserId: 20, statusName: '未开始' }),
+      subTask(23, 10, '未开始', 0), subTask(24, 10, '进行中', 1), subTask(25, 10, '', 0)
+    ] })
+  ] }),
+  issue(19, 'TASK'),
+  issue(21, 'DEFECT', { assigneeUserId: null }),
+  subTask(22, 10, '已完成', 1)
+]
+const visibleIds = (view, assigneeUserId, statusValues = []) => statusFilter.flattenIterationIssues(
+  statusFilter.filterIterationIssueTree(issuesByAssignee, { view, assigneeUserId, statusValues })
+).map(({ id }) => id)
+assert.deepEqual(visibleIds('incomplete', 10), [10, 11, 14, 17, 23, 19])
+assert.deepEqual(visibleIds('incomplete', 20), [10, 11, 18, 19])
+assert.deepEqual(visibleIds('completed', 10), [10, 11, 12, 13, 17, 19, 22])
+assert.deepEqual(visibleIds('completed', 20), [10, 11, 15, 18, 19])
+assert.deepEqual(visibleIds('completed', undefined), [10, 11, 12, 13, 15, 17, 18, 19, 21, 22])
+assert.deepEqual(visibleIds('all', 10), [10, 11, 12, 13, 14, 17, 23, 24, 25, 19, 22])
+assert.deepEqual(visibleIds('all', undefined), [10, 11, 12, 13, 14, 15, 16, 17, 18, 23, 24, 25, 19, 21, 22])
+assert.deepEqual(visibleIds('custom', 20, ['SUB_TASK::已完成']), [10, 11, 15])
+assert.equal(statusFilter.iterationIssueStatusMatchCount(issuesByAssignee, ['SUB_TASK::已完成'], 20), 1)
 
 const apiOutfile = path.join(tempDir, 'zhaogang-iteration-api.mjs')
 await build({

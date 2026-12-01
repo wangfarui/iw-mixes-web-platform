@@ -38,8 +38,12 @@
                 </el-option>
               </el-select>
               <el-tag v-if="detail.version" effect="plain">{{ detail.version }}</el-tag>
+              <el-button class="detail-meta-toggle" link :aria-expanded="iterationInfoExpanded"
+                aria-controls="iteration-detail-info" @click="iterationInfoExpanded = !iterationInfoExpanded">
+                迭代信息<el-icon :class="{ 'is-expanded': iterationInfoExpanded }"><ArrowDown /></el-icon>
+              </el-button>
             </div>
-            <div class="detail-meta">
+            <div v-show="iterationInfoExpanded" id="iteration-detail-info" class="detail-meta">
               <span><small>周期</small>{{ detail.startDate || '未设置' }} - {{ detail.plannedReleaseDate || '未设置' }}</span>
               <span><small>创建人</small>{{ detail.creator.userName }}</span>
               <button type="button" @click="openMemberViewer"><small>成员</small>{{ detail.members.length }} 人</button>
@@ -56,11 +60,25 @@
         </div>
       </header>
 
-      <section class="detail-section issue-section">
+      <section class="issue-section">
         <header class="section-header">
           <div><h3>迭代事项</h3><span>{{ detail.issueCount }} 项</span></div>
           <div class="section-toolbar">
+            <el-select v-model="assigneeFilter" clearable filterable :value-on-clear="null"
+              class="issue-assignee-filter" placeholder="全部" aria-label="处理人">
+              <template #prefix>处理人</template>
+              <el-option label="我" value="self" />
+              <el-option v-for="member in assigneeOptions" :key="member.userId" :label="member.userName" :value="member.userId" />
+            </el-select>
+            <el-select v-model="issueView" class="issue-view-filter" aria-label="事项视图">
+              <template #prefix>视图</template>
+              <el-option label="未完成项" value="incomplete" />
+              <el-option label="已完成项" value="completed" />
+              <el-option label="全部" value="all" />
+              <el-option label="自定义" value="custom" />
+            </el-select>
             <el-select
+              v-if="issueView === 'custom'"
               v-model="issueStatusFilters"
               multiple
               clearable
@@ -81,7 +99,7 @@
                 ><span>{{ option.label }}</span></el-option>
               </el-option-group>
             </el-select>
-            <span v-if="issueStatusFilters.length" class="filter-result">匹配 {{ issueStatusMatchCount }} 项</span>
+            <span v-if="issueView === 'custom' && issueStatusFilters.length" class="filter-result">匹配 {{ issueStatusMatchCount }} 项</span>
             <div v-if="detail.permissions.canEdit" class="section-actions">
               <el-button type="danger" plain :icon="Delete" :loading="deletingIssues" :disabled="!selectedIssueIds.length" @click="removeSelectedIssues">批量移除</el-button>
               <el-button type="primary" plain :icon="RefreshRight" :loading="syncingCoding" @click="syncCodingIssues">同步 CODING 事项</el-button>
@@ -183,7 +201,7 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="220" fixed="right">
+          <el-table-column label="操作" width="220" :fixed="narrowIssueViewport ? false : 'right'">
             <template #default="scope">
               <div v-if="detail.permissions.canEdit" class="issue-actions">
               <el-button link type="primary" :icon="Edit" @click="openIssueEditor(scope.row)">编辑</el-button>
@@ -416,10 +434,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onMounted, reactive, ref, watch, type Ref } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, reactive, ref, watch, type Ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowLeft, Connection, CopyDocument, Delete, Edit, Expand, Link, Plus, RefreshRight, Search, Timer, UserFilled } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowLeft, Connection, CopyDocument, Delete, Edit, Expand, Link, Plus, RefreshRight, Search, Timer, UserFilled } from '@element-plus/icons-vue'
 import {
   addTeamIterationChildIssue, addTeamIterationCodingIssue, addTeamIterationRootIssue, bindTeamIterationIssue, deleteTeamIteration, getTeamIteration,
   getTeamIterationIssueCreationOptions, getTeamIterationIssueStatusOptions, getTeamIterationMemberOptions, getTeamIterationSettings, getTeamIterations, registerTeamIterationIssueWorklog,
@@ -430,7 +448,7 @@ import type {
   TeamIterationCreateChildIssueCommand, TeamIterationDetail, TeamIterationIssue, TeamIterationIssueCreationOptions, TeamIterationIssueType, TeamIterationListItem, TeamIterationRole,
   TeamIterationParentIssueOption, TeamIterationReleasePlan, TeamIterationSelectionOption, TeamIterationStage, TeamIterationTeamOption, TeamIterationUser
 } from '@/types/zhaogangIteration'
-import type { ZhaogangPreferences } from '@/types/zhaogang'
+import type { ZhaogangPreferences, ZhaogangSessionStatus } from '@/types/zhaogang'
 import IterationBatchEntryDialog from './components/IterationBatchEntryDialog.vue'
 import IterationIssueWorklogsDialog from './components/IterationIssueWorklogsDialog.vue'
 import IterationRemoveIssuesDialog from './components/IterationRemoveIssuesDialog.vue'
@@ -454,12 +472,14 @@ import {
   buildIterationIssueStatusFilterGroups, filterIterationIssueTree, iterationIssueExpandRowKeys,
   iterationIssueParentIds,
   retainExpandedIterationIssueIds,
-  iterationIssueStatusMatchCount as countIterationIssueStatusMatches
+  iterationIssueStatusMatchCount as countIterationIssueStatusMatches,
+  type IterationIssueView
 } from './iterationIssueStatusFilter'
 
 const route = useRoute()
 const router = useRouter()
 const preferencesRef = inject<Ref<ZhaogangPreferences>>('zhaogangPreferences')
+const sessionRef = inject<Ref<ZhaogangSessionStatus | null>>('zhaogangSession')
 const loading = ref(false)
 const saving = ref(false)
 const syncingCoding = ref(false)
@@ -490,6 +510,12 @@ let iterationOptionsLoaded = false
 const releasePanelRef = ref<{ openDrawer: () => void } | null>(null)
 const releasePanelMode = ref<'bottom' | 'drawer'>('bottom')
 const selectedIssues = ref<TeamIterationIssue[]>([])
+const issueViewportQuery = window.matchMedia('(max-width: 640px)')
+const narrowIssueViewport = ref(issueViewportQuery.matches)
+const updateIssueViewport = (event: MediaQueryListEvent) => { narrowIssueViewport.value = event.matches }
+const iterationInfoExpanded = ref(false)
+const assigneeFilter = ref<number | 'self' | null>('self')
+const issueView = ref<IterationIssueView>('incomplete')
 const issueStatusFilters = ref<string[]>([])
 const expandedIssueIds = ref<number[]>([])
 const filterExpandedIssueIds = ref<number[]>([])
@@ -593,10 +619,20 @@ const visibleIterationOptions = computed(() => {
   return options.filter(iteration => !keyword || iteration.name.toLocaleLowerCase().includes(keyword))
 })
 const selectedIssueIds = computed(() => selectedIssues.value.map(issue => issue.id))
+const currentUserId = computed(() => sessionRef?.value?.userId)
+const assigneeOptions = computed(() => [...new Map((detail.value?.members || [])
+  .map(({ user }) => [user.userId, user])).values()].filter(user => user.userId !== currentUserId.value))
+const selectedAssigneeUserId = computed(() => assigneeFilter.value === 'self' ? currentUserId.value : assigneeFilter.value ?? undefined)
 const issueStatusFilterGroups = computed(() => buildIterationIssueStatusFilterGroups(detail.value?.issues || []))
 const availableIssueStatusFilterValues = computed(() => new Set(issueStatusFilterGroups.value.flatMap(group => group.options.map(option => option.value))))
-const filteredIssues = computed(() => filterIterationIssueTree(detail.value?.issues || [], issueStatusFilters.value))
-const issueStatusMatchCount = computed(() => countIterationIssueStatusMatches(detail.value?.issues || [], issueStatusFilters.value))
+const filteredIssues = computed(() => filterIterationIssueTree(detail.value?.issues || [], {
+  view: issueView.value,
+  assigneeUserId: selectedAssigneeUserId.value,
+  statusValues: issueStatusFilters.value
+}))
+const issueStatusMatchCount = computed(() => countIterationIssueStatusMatches(
+  detail.value?.issues || [], issueStatusFilters.value, selectedAssigneeUserId.value
+))
 const visibleExpandedIssueKeys = computed(() => iterationIssueExpandRowKeys([
   ...expandedIssueIds.value,
   ...filterExpandedIssueIds.value
@@ -633,7 +669,6 @@ const load = async (refreshFailureMessage?: string) => {
   selectedIssues.value = []
   if (detail.value && detail.value.id !== iterationId) {
     detail.value = undefined
-    issueStatusFilters.value = []
     Object.keys(statusOptionsByIssue).forEach(key => delete statusOptionsByIssue[Number(key)])
     Object.keys(statusValueByIssue).forEach(key => delete statusValueByIssue[Number(key)])
   }
@@ -1071,9 +1106,17 @@ watch(availableIssueStatusFilterValues, availableValues => {
   const retainedFilters = issueStatusFilters.value.filter(value => availableValues.has(value))
   if (retainedFilters.length !== issueStatusFilters.value.length) issueStatusFilters.value = retainedFilters
 })
-watch(issueStatusFilters, filters => {
-  filterExpandedIssueIds.value = filters.length ? iterationIssueParentIds(filteredIssues.value) : []
+watch([assigneeFilter, issueView, issueStatusFilters], () => {
+  const focusMatches = selectedAssigneeUserId.value !== undefined || issueView.value === 'completed'
+    || (issueView.value === 'custom' && issueStatusFilters.value.length > 0)
+  filterExpandedIssueIds.value = focusMatches ? iterationIssueParentIds(filteredIssues.value) : []
 }, { deep: true })
+watch(assigneeOptions, options => {
+  const selected = assigneeFilter.value
+  if (detail.value && typeof selected === 'number' && !options.some(user => user.userId === selected)) {
+    assigneeFilter.value = 'self'
+  }
+})
 
 const localMinute = () => {
   const value = new Date()
@@ -1255,13 +1298,19 @@ const issueTagType = (value: TeamIterationIssueType) => value === 'DEFECT' ? 'da
 const formatDate = (value: string) => value?.replace('T', ' ').slice(0, 16) || '未设置'
 
 onMounted(async () => {
+  issueViewportQuery.addEventListener('change', updateIssueViewport)
   void load()
   const settings = await getTeamIterationSettings().catch(() => undefined)
   ignoredTaskTypeProjects.value = new Set(settings?.ignoreTaskTypeProjects)
 })
+onBeforeUnmount(() => issueViewportQuery.removeEventListener('change', updateIssueViewport))
 onBeforeRouteLeave(() => !batchSubmitting.value)
 onBeforeRouteUpdate((to, from) => to.params.iterationId === from.params.iterationId || !batchSubmitting.value)
 watch(() => route.params.iterationId, () => {
+  iterationInfoExpanded.value = false
+  assigneeFilter.value = 'self'
+  issueView.value = 'incomplete'
+  issueStatusFilters.value = []
   worklogDetailsVisible.value = false; removeIssuesVisible.value = false; removeFailuresVisible.value = false
   prototypeVisible.value = false
   bindingVisible.value = false
@@ -1275,19 +1324,22 @@ watch(() => route.params.iterationId, () => {
 .iteration-detail-view { display: flex; box-sizing: border-box; width: 100%; height: 100%; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; }
 .detail-loading-state { min-height: 420px; padding: 28px 18px; background: #fff; border: 1px solid #e2e7ee; border-radius: 6px; }.detail-loading-state p { margin: 16px 0 0; color: #718097; font-size: 14px; text-align: center; }
 .detail-header,.detail-heading,.title-row,.detail-meta,.header-actions,.section-header,.section-header>div,.member-cell,.role-list { display: flex; align-items: center; gap: 10px; }
-.detail-header { align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 10px; }
+.detail-header { align-items: flex-start; justify-content: space-between; gap: 12px; padding: 8px 12px; }
 .detail-heading,.title-block,.title-row { min-width: 0; }
-.detail-heading { align-items: flex-start; flex: 1 1 auto; }
-.back-button { flex: 0 0 auto; margin-top: 1px; }
+.detail-heading { --iteration-title-height: 34px; align-items: flex-start; flex: 1 1 auto; }
+.back-button { flex: 0 0 auto; min-height: var(--iteration-title-height); }
 .title-block { flex: 1 1 auto; }
-.iteration-selector { width: 420px; min-width: 0; max-width: 100%; }
-.iteration-selector :deep(.el-select__wrapper) { min-height: 34px; padding: 0 11px; font-size: 22px; background: transparent; box-shadow: none; }
+.iteration-selector { width: 320px; min-width: 0; max-width: 100%; }
+.iteration-selector :deep(.el-select__wrapper) { min-height: var(--iteration-title-height); padding: 0 11px; font-size: 22px; background: transparent; box-shadow: none; }
 .iteration-selector :deep(.el-select__caret) { color: #718097; }
 .iteration-selector :deep(.el-select__selected-item) { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .iteration-option { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; }
 .iteration-option-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .iteration-option-stage { flex: 0 0 auto; color: #8a96a8; font-size: 12px; }
 .title-row :deep(.el-tag) { flex: 0 0 auto; }
+.detail-meta-toggle { --el-button-text-color: #69768a; flex: none; }
+.detail-meta-toggle .el-icon { margin-left: 4px; }
+.detail-meta-toggle .is-expanded { transform: rotate(180deg); }
 .detail-meta { flex-wrap: wrap; gap: 5px 18px; margin-top: 7px; color: #617087; font-size: 12px; }
 .detail-meta span,.detail-meta button { display: inline-flex; align-items: center; gap: 5px; padding: 0; color: inherit; line-height: 1.4; white-space: nowrap; background: transparent; border: 0; }
 .detail-meta small { color: #98a2b2; font-size: 12px; }
@@ -1295,13 +1347,15 @@ watch(() => route.params.iterationId, () => {
 .detail-meta button:hover { color: #2878ed; }
 .header-actions { flex-wrap: wrap; justify-content: flex-end; }
 .header-actions :deep(.el-select) { width: 130px; }
-.detail-section { padding: 16px; margin-bottom: 14px; background: #fff; border: 1px solid #e2e7ee; border-radius: 6px; }
-.issue-section { display: flex; min-height: 180px; flex: 1 1 auto; flex-direction: column; margin-bottom: 10px; overflow: hidden; }
+.issue-section { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; overflow: hidden; background: #fff; }
 .issue-table-viewport { min-height: 0; flex: 1 1 auto; overflow: hidden; }
 .issue-table-viewport :deep(.el-empty) { height: 100%; padding: 0; }
-.section-header { justify-content: space-between; margin-bottom: 14px; }
+.section-header { justify-content: space-between; padding: 8px 12px; }
+.section-header h3 { white-space: nowrap; }
 .section-toolbar { justify-content: flex-end; flex-wrap: wrap; }
-.issue-status-filter { width: 280px; }
+.issue-assignee-filter { width: 180px; }
+.issue-view-filter { width: 155px; }
+.issue-status-filter { width: 220px; }
 .filter-result { color: #7b8798; font-size: 12px; white-space: nowrap; }
 .parent-search-row { display: flex; gap: 8px; }
 .parent-search-row .el-input { flex: 1; }
@@ -1358,6 +1412,6 @@ watch(() => route.params.iterationId, () => {
 .role-list { flex-wrap: wrap; }
 :global(.coding-association-result-dialog .el-message-box__message p) { overflow-wrap: anywhere; white-space: pre-wrap; }
 @media(max-width:1100px){.detail-header{flex-wrap:wrap}.header-actions{width:100%;justify-content:flex-end}}
-@media(max-width:640px){.detail-header{display:block}.detail-heading{gap:4px}.back-button{padding-right:4px;padding-left:0}.iteration-selector{width:100%;min-width:0}.iteration-selector :deep(.el-select__wrapper){font-size:20px}.detail-meta{gap:4px 12px}.header-actions{width:auto;justify-content:flex-start;margin-top:12px}.issue-section{min-height:120px}.form-grid,.story-field-row,.sub-task-field-row,.child-entry-row{grid-template-columns:1fr}.child-sync-field{min-width:0;justify-self:stretch}.task-type-control{width:100%}}
-@media(max-width:640px){.section-header{display:block}.section-toolbar{align-items:stretch;flex-direction:column;margin-top:10px}.issue-status-filter{width:100%}.section-actions{flex-wrap:wrap}}
+@media(max-width:640px){.detail-header{display:block}.detail-heading{gap:4px}.back-button{padding-right:4px;padding-left:0}.iteration-selector{width:100%;min-width:0}.iteration-selector :deep(.el-select__wrapper){font-size:20px}.detail-meta{gap:4px 12px}.header-actions{width:auto;justify-content:flex-start;margin-top:8px}.form-grid,.story-field-row,.sub-task-field-row,.child-entry-row{grid-template-columns:1fr}.child-sync-field{min-width:0;justify-self:stretch}.task-type-control{width:100%}}
+@media(max-width:640px){.section-header{display:block}.section-toolbar{justify-content:flex-start;margin-top:8px}.issue-assignee-filter,.issue-view-filter{flex:1 1 130px}.issue-status-filter,.section-actions{width:100%}.section-actions{justify-content:flex-start}}
 </style>

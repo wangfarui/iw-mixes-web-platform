@@ -68,6 +68,7 @@ export interface TeamIterationIssue {
   prototypeUrl?: string | null
   statusName: string
   assigneeName?: string
+  assigneeUserId?: number | null
   available: boolean
   warning?: string
   syncStatus: TeamIterationIssueSyncStatus

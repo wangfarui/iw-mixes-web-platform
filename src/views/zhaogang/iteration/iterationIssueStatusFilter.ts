@@ -11,6 +11,14 @@ export interface IterationIssueStatusFilterGroup {
   options: IterationIssueStatusFilterOption[]
 }
 
+export type IterationIssueView = 'incomplete' | 'completed' | 'all' | 'custom'
+
+interface IterationIssueFilters {
+  view: IterationIssueView
+  assigneeUserId?: number
+  statusValues: string[]
+}
+
 const noCodingStatus = '__NO_CODING_STATUS__'
 const issueTypeOrder: TeamIterationIssueType[] = ['REQUIREMENT', 'TASK', 'USER_STORY', 'SUB_TASK', 'DEFECT']
 const issueTypeLabels: Record<TeamIterationIssueType, string> = {
@@ -51,20 +59,33 @@ export const buildIterationIssueStatusFilterGroups = (issues: TeamIterationIssue
   })
 }
 
-export const filterIterationIssueTree = (issues: TeamIterationIssue[], selectedValues: string[]): TeamIterationIssue[] => {
-  if (!selectedValues.length) return issues
-  const selected = new Set(selectedValues)
+const matchesAssignee = (issue: TeamIterationIssue, assigneeUserId?: number) =>
+  assigneeUserId === undefined || (issue.issueType !== 'SUB_TASK' && issue.issueType !== 'DEFECT')
+    || issue.assigneeUserId === assigneeUserId
+
+export const filterIterationIssueTree = (issues: TeamIterationIssue[], filters: IterationIssueFilters): TeamIterationIssue[] => {
+  const selected = new Set(filters.view === 'custom' ? filters.statusValues : [])
+  const matches = (issue: TeamIterationIssue) => {
+    if (!matchesAssignee(issue, filters.assigneeUserId)) return false
+    if (selected.size) return selected.has(iterationIssueStatusFilterKey(issue))
+    if (issue.issueType !== 'SUB_TASK') return true
+    const status = issue.statusName.trim()
+    if (filters.view === 'incomplete') return status === '未开始' || status === '处理中'
+    if (filters.view === 'completed') return status === '已完成'
+    return true
+  }
+  if (filters.assigneeUserId === undefined && !selected.size && (filters.view === 'all' || filters.view === 'custom')) return issues
   const visit = (items: TeamIterationIssue[]): TeamIterationIssue[] => items.flatMap(issue => {
     const children = visit(issue.children)
-    return selected.has(iterationIssueStatusFilterKey(issue)) || children.length ? [{ ...issue, children }] : []
+    return matches(issue) || children.length ? [{ ...issue, children }] : []
   })
   return visit(issues)
 }
 
-export const iterationIssueStatusMatchCount = (issues: TeamIterationIssue[], selectedValues: string[]) => {
-  if (!selectedValues.length) return flattenIterationIssues(issues).length
+export const iterationIssueStatusMatchCount = (issues: TeamIterationIssue[], selectedValues: string[], assigneeUserId?: number) => {
   const selected = new Set(selectedValues)
-  return flattenIterationIssues(issues).filter(issue => selected.has(iterationIssueStatusFilterKey(issue))).length
+  return flattenIterationIssues(issues).filter(issue => matchesAssignee(issue, assigneeUserId)
+    && (!selected.size || selected.has(iterationIssueStatusFilterKey(issue)))).length
 }
 
 export const iterationIssueParentIds = (issues: TeamIterationIssue[]) => flattenIterationIssues(issues)
