@@ -104,13 +104,22 @@ const migratedPreferences = preferencesModule.loadZhaogangPreferences(100)
 assert.equal(migratedPreferences.planView, 'card')
 assert.equal(migratedPreferences.defaultRequirementChildType, 'SUB_TASK')
 assert.equal(migratedPreferences.defaultSubTaskPriority, '1')
+assert.equal(migratedPreferences.defaultIterationIssueView, 'all')
 preferencesModule.saveZhaogangPreferences(100, {
-  ...migratedPreferences, autoSyncCreatedChildIssue: false, defaultRequirementChildType: 'USER_STORY', defaultSubTaskPriority: '3'
+  ...migratedPreferences, autoSyncCreatedChildIssue: false, defaultRequirementChildType: 'USER_STORY',
+  defaultSubTaskPriority: '3', defaultIterationIssueView: 'completed'
 })
 assert.deepEqual(preferencesModule.loadZhaogangPreferences(100), {
-  ...migratedPreferences, autoSyncCreatedChildIssue: false, defaultRequirementChildType: 'USER_STORY', defaultSubTaskPriority: '3'
+  ...migratedPreferences, autoSyncCreatedChildIssue: false, defaultRequirementChildType: 'USER_STORY',
+  defaultSubTaskPriority: '3', defaultIterationIssueView: 'completed'
 })
 assert.equal(preferencesModule.loadZhaogangPreferences(101).autoSyncCreatedChildIssue, true)
+assert.equal(preferencesModule.loadZhaogangPreferences(101).defaultIterationIssueView, 'all')
+preferenceStorage.set('zhaogang:preferences:102', JSON.stringify({
+  iterationDefaultsVersion: 1, autoSyncCreatedChildIssue: false, defaultIterationIssueView: 'invalid'
+}))
+assert.equal(preferencesModule.loadZhaogangPreferences(102).defaultIterationIssueView, 'all')
+assert.equal(preferencesModule.loadZhaogangPreferences(102).autoSyncCreatedChildIssue, false)
 
 const statusFilterOutfile = path.join(tempDir, 'iteration-issue-status-filter.mjs')
 await build({

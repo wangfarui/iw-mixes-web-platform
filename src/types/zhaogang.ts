@@ -1,4 +1,4 @@
-import type { TeamIterationIssuePriority, TeamIterationRequirementChildType, TeamIterationRole } from './zhaogangIteration'
+import type { IterationIssueView, TeamIterationIssuePriority, TeamIterationRequirementChildType, TeamIterationRole } from './zhaogangIteration'
 
 export type ZhaogangCodingRole = TeamIterationRole
 
@@ -50,6 +50,7 @@ export interface ZhaogangPreferences {
   autoSyncCreatedChildIssue: boolean
   defaultRequirementChildType: TeamIterationRequirementChildType
   defaultSubTaskPriority: TeamIterationIssuePriority
+  defaultIterationIssueView: IterationIssueView
 }
 
 export interface ZhaogangProject {

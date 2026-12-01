@@ -72,10 +72,7 @@
             </el-select>
             <el-select v-model="issueView" class="issue-view-filter" aria-label="事项视图">
               <template #prefix>视图</template>
-              <el-option label="未完成项" value="incomplete" />
-              <el-option label="已完成项" value="completed" />
-              <el-option label="全部" value="all" />
-              <el-option label="自定义" value="custom" />
+              <el-option v-for="option in iterationIssueViewOptions" :key="option.value" :label="option.label" :value="option.value" />
             </el-select>
             <el-select
               v-if="issueView === 'custom'"
@@ -445,10 +442,11 @@ import {
   searchTeamIterationParentIssues, syncTeamIterationCodingIssues, syncTeamIterationIssue, updateTeamIteration, updateTeamIterationIssueParent, updateTeamIterationIssueStatus
 } from '@/api/zhaogangIteration'
 import type {
-  TeamIterationCreateChildIssueCommand, TeamIterationDetail, TeamIterationIssue, TeamIterationIssueCreationOptions, TeamIterationIssueType, TeamIterationListItem, TeamIterationRole,
+  IterationIssueView, TeamIterationCreateChildIssueCommand, TeamIterationDetail, TeamIterationIssue, TeamIterationIssueCreationOptions, TeamIterationIssueType, TeamIterationListItem, TeamIterationRole,
   TeamIterationParentIssueOption, TeamIterationReleasePlan, TeamIterationSelectionOption, TeamIterationStage, TeamIterationTeamOption, TeamIterationUser
 } from '@/types/zhaogangIteration'
 import type { ZhaogangPreferences, ZhaogangSessionStatus } from '@/types/zhaogang'
+import { defaultIterationIssueView, iterationIssueViewOptions } from '@/services/zhaogangPreferences'
 import IterationBatchEntryDialog from './components/IterationBatchEntryDialog.vue'
 import IterationIssueWorklogsDialog from './components/IterationIssueWorklogsDialog.vue'
 import IterationRemoveIssuesDialog from './components/IterationRemoveIssuesDialog.vue'
@@ -472,8 +470,7 @@ import {
   buildIterationIssueStatusFilterGroups, filterIterationIssueTree, iterationIssueExpandRowKeys,
   iterationIssueParentIds,
   retainExpandedIterationIssueIds,
-  iterationIssueStatusMatchCount as countIterationIssueStatusMatches,
-  type IterationIssueView
+  iterationIssueStatusMatchCount as countIterationIssueStatusMatches
 } from './iterationIssueStatusFilter'
 
 const route = useRoute()
@@ -515,7 +512,8 @@ const narrowIssueViewport = ref(issueViewportQuery.matches)
 const updateIssueViewport = (event: MediaQueryListEvent) => { narrowIssueViewport.value = event.matches }
 const iterationInfoExpanded = ref(false)
 const assigneeFilter = ref<number | 'self' | null>('self')
-const issueView = ref<IterationIssueView>('incomplete')
+const preferredIssueView = computed(() => preferencesRef?.value.defaultIterationIssueView ?? defaultIterationIssueView)
+const issueView = ref<IterationIssueView>(preferredIssueView.value)
 const issueStatusFilters = ref<string[]>([])
 const expandedIssueIds = ref<number[]>([])
 const filterExpandedIssueIds = ref<number[]>([])
@@ -1309,7 +1307,7 @@ onBeforeRouteUpdate((to, from) => to.params.iterationId === from.params.iteratio
 watch(() => route.params.iterationId, () => {
   iterationInfoExpanded.value = false
   assigneeFilter.value = 'self'
-  issueView.value = 'incomplete'
+  issueView.value = preferredIssueView.value
   issueStatusFilters.value = []
   worklogDetailsVisible.value = false; removeIssuesVisible.value = false; removeFailuresVisible.value = false
   prototypeVisible.value = false

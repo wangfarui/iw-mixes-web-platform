@@ -943,9 +943,12 @@ const changeRememberProjectFilter = () => {
 
 const resetPreferences = () => {
   if (!session.value) return
-  const { codingRole, autoSyncCreatedChildIssue, defaultRequirementChildType, defaultSubTaskPriority } = preferences.value
+  const {
+    codingRole, autoSyncCreatedChildIssue, defaultRequirementChildType, defaultSubTaskPriority, defaultIterationIssueView
+  } = preferences.value
   preferences.value = {
-    ...defaultZhaogangPreferences(), codingRole, autoSyncCreatedChildIssue, defaultRequirementChildType, defaultSubTaskPriority
+    ...defaultZhaogangPreferences(), codingRole, autoSyncCreatedChildIssue, defaultRequirementChildType, defaultSubTaskPriority,
+    defaultIterationIssueView
   }
   savePreferences()
   favoriteOnly.value = false

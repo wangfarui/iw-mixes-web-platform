@@ -1,4 +1,4 @@
-import type { TeamIterationIssue, TeamIterationIssueType } from '@/types/zhaogangIteration'
+import type { IterationIssueView, TeamIterationIssue, TeamIterationIssueType } from '@/types/zhaogangIteration'
 
 export interface IterationIssueStatusFilterOption {
   value: string
@@ -10,8 +10,6 @@ export interface IterationIssueStatusFilterGroup {
   label: string
   options: IterationIssueStatusFilterOption[]
 }
-
-export type IterationIssueView = 'incomplete' | 'completed' | 'all' | 'custom'
 
 interface IterationIssueFilters {
   view: IterationIssueView

@@ -1,4 +1,5 @@
 import type { ZhaogangCodingRole, ZhaogangPlanPageSize, ZhaogangPlanTableColumnKey, ZhaogangPreferences } from '@/types/zhaogang'
+import type { IterationIssueView } from '@/types/zhaogangIteration'
 
 export const codingRoleLabels: Record<ZhaogangCodingRole, string> = {
   PRODUCT: '产品',
@@ -6,6 +7,14 @@ export const codingRoleLabels: Record<ZhaogangCodingRole, string> = {
   FRONTEND: '前端开发',
   QA: '测试'
 }
+
+export const defaultIterationIssueView: IterationIssueView = 'all'
+export const iterationIssueViewOptions: { value: IterationIssueView; label: string }[] = [
+  { value: 'incomplete', label: '未完成项' },
+  { value: 'completed', label: '已完成项' },
+  { value: 'all', label: '全部' },
+  { value: 'custom', label: '自定义' }
+]
 
 const storageKey = (userId: number) => `zhaogang:preferences:${userId}`
 const iterationDefaultsVersion = 1
@@ -34,7 +43,8 @@ export const defaultZhaogangPreferences = (): ZhaogangPreferences => ({
   codingRole: null,
   autoSyncCreatedChildIssue: true,
   defaultRequirementChildType: 'SUB_TASK',
-  defaultSubTaskPriority: '1'
+  defaultSubTaskPriority: '1',
+  defaultIterationIssueView
 })
 
 export const loadZhaogangPreferences = (userId: number): ZhaogangPreferences => {
@@ -78,7 +88,9 @@ export const loadZhaogangPreferences = (userId: number): ZhaogangPreferences => 
         : defaults.defaultRequirementChildType,
       defaultSubTaskPriority: value.defaultSubTaskPriority === '0' || value.defaultSubTaskPriority === '2' || value.defaultSubTaskPriority === '3'
         ? value.defaultSubTaskPriority
-        : defaults.defaultSubTaskPriority
+        : defaults.defaultSubTaskPriority,
+      defaultIterationIssueView: iterationIssueViewOptions.find(option => option.value === value.defaultIterationIssueView)?.value
+        ?? defaults.defaultIterationIssueView
     }
   } catch {
     return defaults

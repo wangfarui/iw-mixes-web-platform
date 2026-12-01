@@ -2,7 +2,7 @@
   <el-dialog v-model="visible" title="迭代管理" width="min(600px, calc(100% - 28px))"
     :close-on-click-modal="!savingProject" :close-on-press-escape="!savingProject" :show-close="!savingProject">
     <section aria-labelledby="iteration-personal-settings">
-      <h3 id="iteration-personal-settings">个人录入默认值</h3>
+      <h3 id="iteration-personal-settings">个人默认值</h3>
       <el-form label-position="left" class="personal-form" @submit.prevent>
         <el-form-item label="新增子事项默认同步 CODING">
           <el-switch :model-value="personalDefaults.autoSyncCreatedChildIssue"
@@ -20,6 +20,12 @@
           <el-select :model-value="personalDefaults.defaultSubTaskPriority" aria-label="子工作项默认优先级"
             @update:model-value="savePersonalDefault('defaultSubTaskPriority', $event)">
             <el-option v-for="option in subTaskPriorityOptions" :key="option.value" :label="option.label" :value="option.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="迭代详情默认视图">
+          <el-select :model-value="personalDefaults.defaultIterationIssueView" aria-label="迭代详情默认视图"
+            @update:model-value="savePersonalDefault('defaultIterationIssueView', $event)">
+            <el-option v-for="option in iterationIssueViewOptions" :key="option.value" :label="option.label" :value="option.value" />
           </el-select>
         </el-form-item>
       </el-form>
@@ -67,7 +73,7 @@ import { ElMessage, type InputInstance } from 'element-plus'
 import {
   deleteIterationIgnoreTaskTypeProject, getTeamIterationSettings, putIterationIgnoreTaskTypeProject
 } from '@/api/zhaogangIteration'
-import { defaultZhaogangPreferences, saveZhaogangPreferences } from '@/services/zhaogangPreferences'
+import { defaultZhaogangPreferences, iterationIssueViewOptions, saveZhaogangPreferences } from '@/services/zhaogangPreferences'
 import type { ZhaogangPreferences, ZhaogangSessionStatus } from '@/types/zhaogang'
 import type { TeamIterationSettings } from '@/types/zhaogangIteration'
 import { subTaskPriorityOptions } from '../iterationIssuePriority'
@@ -76,7 +82,7 @@ const visible = defineModel<boolean>({ required: true })
 const session = inject<Ref<ZhaogangSessionStatus | null>>('zhaogangSession')
 const preferences = inject<Ref<ZhaogangPreferences>>('zhaogangPreferences')
 const personalDefaults = computed(() => preferences?.value ?? defaultZhaogangPreferences())
-type PersonalDefaultKey = 'autoSyncCreatedChildIssue' | 'defaultRequirementChildType' | 'defaultSubTaskPriority'
+type PersonalDefaultKey = 'autoSyncCreatedChildIssue' | 'defaultRequirementChildType' | 'defaultSubTaskPriority' | 'defaultIterationIssueView'
 const settings = ref<TeamIterationSettings>()
 const loading = ref(false)
 const projectName = ref('')
