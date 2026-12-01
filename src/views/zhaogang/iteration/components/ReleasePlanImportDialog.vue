@@ -15,7 +15,9 @@
             <el-select
               v-model="manualProjectId"
               class="full-control"
+              clearable
               filterable
+              :value-on-clear="null"
               :loading="catalogLoading"
               placeholder="选择项目"
               @change="loadManualPlans"
@@ -261,7 +263,7 @@ const taskMessage = ref('')
 const retryable = ref(false)
 let pollingTaskKey = ''
 let pollingPromise: Promise<unknown> | null = null
-const manualProjectId = ref<number>()
+const manualProjectId = ref<number | null>(null)
 const manualPlanId = ref<number>()
 const manualPlans = ref<ZhaogangBuildPlan[]>([])
 const allManualPlans = ref<ZhaogangBuildPlan[]>([])
@@ -313,7 +315,7 @@ const reset = () => {
   nonActionableExpanded.value = false
   error.value = ''
   activeTab.value = 'manual'
-  manualProjectId.value = undefined
+  manualProjectId.value = null
   manualPlanId.value = undefined
   manualPlans.value = []
   selectedFile.value = undefined
@@ -616,9 +618,21 @@ const changeProject = async (row: ZhaogangReleaseImportRow) => {
   row.message = '请选择目标构建计划'
   recomputeSelectedRows()
 }
-const loadManualPlans = async (projectId: number) => {
+const loadManualPlans = async (projectId: number | null) => {
   manualPlanId.value = undefined
-  manualPlans.value = projectId ? (await loadPlans(projectId)).filter(plan => plan.quickBuildSupported) : []
+  manualPlans.value = []
+  if (projectId === null) return
+
+  try {
+    const plans = await loadPlans(projectId)
+    if (manualProjectId.value === projectId) {
+      manualPlans.value = plans.filter(plan => plan.quickBuildSupported)
+    }
+  } catch (err) {
+    if (manualProjectId.value === projectId) {
+      ElMessage.error(err instanceof Error ? err.message : '构建计划加载失败')
+    }
+  }
 }
 const projectLabel = (plan: ZhaogangBuildPlan) => plan.projectDisplayName || plan.projectName
 const handleManualPlanChange = (planId: number) => {
