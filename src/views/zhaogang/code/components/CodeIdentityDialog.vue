@@ -13,7 +13,7 @@
         :closable="false"
         show-icon
         :title="scope === 'SELF'
-          ? '首次根据本人 PAT 初始化 CODING 作者名和邮箱；命中任一有效身份即计入统计，可新增或删除身份。邮箱只保存哈希。'
+          ? '首次根据本人 PAT 初始化 CODING 作者名和邮箱；命中任一有效身份即计入统计。当前团队成员可查看绑定的原始身份。'
           : '团队统一使用成员本人维护的 Git 身份，邮箱或作者名命中即可；身份冲突的提交不重复归属。'"
       />
       <p v-if="scope === 'SELF'" class="readonly-hint">绑定按提交中的原始邮箱或作者名精确匹配，不支持通配符。新增身份后，查看的月份会重新读取提交；删除后立即从统计中排除，不会自动恢复。</p>
@@ -41,8 +41,8 @@
         </el-table-column>
         <el-table-column label="身份" min-width="170">
           <template #default="{ row }">
-            <span class="identity-value">{{ row.displayValue || row.authorName || '—' }}</span>
-            <small v-if="scope === 'WORKBENCH_TEAM' && row.authorName && row.authorName !== row.displayValue" class="identity-author">{{ row.authorName }}</small>
+            <span v-if="row.displayValue" class="identity-value">{{ row.displayValue }}</span>
+            <span v-else class="muted">原值待补录</span>
           </template>
         </el-table-column>
         <el-table-column label="来源" width="84">
@@ -52,7 +52,7 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="归属成员" min-width="240">
+        <el-table-column label="归属成员" min-width="140">
           <template #default="{ row }">
             <el-select
               v-if="scope === 'SELF' && canManage && !row.ignored"
@@ -123,7 +123,7 @@ const memberOptions = computed(() => {
   for (const member of props.members) users.set(member.user.id, member.user)
   return [...users.values()]
 })
-const memberLabel = (member: ZhaogangCodeStatsUser) => `${member.name || '未知用户'}（${member.id}）`
+const memberLabel = (member: ZhaogangCodeStatsUser) => member.name || '未知用户'
 
 const loading = ref(false)
 const submitting = ref(false)
@@ -219,8 +219,7 @@ const removeMapping = async (mapping: ZhaogangCodeStatsIdentityMapping) => {
 .type-select { width: 106px; }
 .value-input { width: 260px; }
 .identity-table { width: 100%; }
-.identity-value { color: #344158; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
-.identity-author { display: block; margin-top: 3px; color: #96a1b2; font-size: 11px; }
+.identity-value { color: #344158; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .member-select { width: 100%; }
 .muted { color: #8a96a9; }
 .readonly-hint { margin: 0; color: #8490a4; font-size: 12px; }
