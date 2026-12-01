@@ -1,4 +1,8 @@
-import type { ZhaogangCodingRole, ZhaogangPlanPageSize, ZhaogangPlanTableColumnKey, ZhaogangPreferences } from '@/types/zhaogang'
+import type { InjectionKey } from 'vue'
+import type {
+  ZhaogangCodeDateRange, ZhaogangCodingRole, ZhaogangPlanPageSize, ZhaogangPlanTableColumnKey,
+  ZhaogangPreferences, ZhaogangStatisticsDateRange, ZhaogangWorklogDateRange, ZhaogangWorklogScope
+} from '@/types/zhaogang'
 import type { IterationIssueView } from '@/types/zhaogangIteration'
 
 export const codingRoleLabels: Record<ZhaogangCodingRole, string> = {
@@ -7,6 +11,47 @@ export const codingRoleLabels: Record<ZhaogangCodingRole, string> = {
   FRONTEND: '前端开发',
   QA: '测试'
 }
+
+export const defaultTabOptions: { value: ZhaogangPreferences['defaultTab']; label: string }[] = [
+  { value: 'release', label: '发布' },
+  { value: 'iteration', label: '迭代' },
+  { value: 'worklog', label: '工时' },
+  { value: 'code', label: '代码' },
+  { value: 'statistics', label: '统计' }
+]
+
+export const worklogDateRangeOptions: { value: ZhaogangWorklogDateRange; label: string }[] = [
+  { value: 'week', label: '本周' },
+  { value: 'lastWeek', label: '上周' },
+  { value: 'month', label: '本月' },
+  { value: 'lastMonth', label: '上月' }
+]
+export const worklogDefaultDateRangeOptions: { value: ZhaogangPreferences['defaultWorklogDateRange']; label: string }[] = [
+  { value: 'byScope', label: '我的本月 / 团队本周' },
+  ...worklogDateRangeOptions
+]
+export const codeDateRangeOptions: { value: ZhaogangCodeDateRange; label: string }[] = [
+  { value: 'week', label: '本周' },
+  { value: 'month', label: '本月' }
+]
+export const statisticsDateRangeOptions: { value: ZhaogangStatisticsDateRange; label: string }[] = [
+  { value: 'THIS_WEEK', label: '本周' },
+  { value: 'LAST_WEEK', label: '上周' },
+  { value: 'THIS_MONTH', label: '本月' },
+  { value: 'LAST_MONTH', label: '上月' }
+]
+
+export const rememberZhaogangTeamKey: InjectionKey<(page: 'worklog' | 'code', teamId: number) => void> = Symbol()
+
+export const preferredZhaogangTeamId = (teams: { id: number }[], preferredId?: number | null) =>
+  teams.find(team => team.id === preferredId)?.id ?? teams[0]?.id ?? null
+
+export const defaultWorklogDateRangeForScope = (
+  scope: ZhaogangWorklogScope,
+  preference?: ZhaogangPreferences['defaultWorklogDateRange']
+): ZhaogangWorklogDateRange => preference && preference !== 'byScope'
+  ? preference
+  : scope === 'WORKBENCH_TEAM' ? 'week' : 'month'
 
 export const defaultIterationIssueView: IterationIssueView = 'all'
 export const iterationIssueViewOptions: { value: IterationIssueView; label: string }[] = [
@@ -20,6 +65,7 @@ const storageKey = (userId: number) => `zhaogang:preferences:${userId}`
 const iterationDefaultsVersion = 1
 const planTableColumnKeys: ZhaogangPlanTableColumnKey[] = ['service', 'status', 'branch', 'builder', 'duration', 'startedAt']
 const planPageSizes: ZhaogangPlanPageSize[] = [10, 15, 20, 50]
+const storedTeamId = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
 
 const normalizePlanTableColumnWidths = (value: unknown): ZhaogangPreferences['planTableColumnWidths'] => {
   const widths: ZhaogangPreferences['planTableColumnWidths'] = { service: 320 }
@@ -34,10 +80,15 @@ const normalizePlanTableColumnWidths = (value: unknown): ZhaogangPreferences['pl
 
 export const defaultZhaogangPreferences = (): ZhaogangPreferences => ({
   defaultTab: 'release',
+  defaultWorklogScope: 'SELF',
+  defaultCodeScope: 'SELF',
+  defaultWorklogDateRange: 'byScope',
+  defaultCodeDateRange: 'week',
+  defaultStatisticsDateRange: 'THIS_MONTH',
+  lastWorklogTeamId: null,
+  lastCodeTeamId: null,
   releaseTab: 'all',
   planView: 'table',
-  rememberProjectFilter: true,
-  projectFilterId: null,
   planPageSize: 15,
   planTableColumnWidths: { service: 320 },
   codingRole: null,
@@ -62,17 +113,19 @@ export const loadZhaogangPreferences = (userId: number): ZhaogangPreferences => 
       }
     }
     return {
-      defaultTab: value.defaultTab === 'worklog' || value.defaultTab === 'calendar'
-        || value.defaultTab === 'iteration' || value.defaultTab === 'team' || value.defaultTab === 'services'
-        || value.defaultTab === 'code' || value.defaultTab === 'statistics'
-        ? value.defaultTab
-        : defaults.defaultTab,
+      defaultTab: defaultTabOptions.find(option => option.value === value.defaultTab)?.value ?? defaults.defaultTab,
+      defaultWorklogScope: value.defaultWorklogScope === 'WORKBENCH_TEAM' ? 'WORKBENCH_TEAM' : defaults.defaultWorklogScope,
+      defaultCodeScope: value.defaultCodeScope === 'WORKBENCH_TEAM' ? 'WORKBENCH_TEAM' : defaults.defaultCodeScope,
+      defaultWorklogDateRange: worklogDefaultDateRangeOptions.find(option => option.value === value.defaultWorklogDateRange)?.value
+        ?? defaults.defaultWorklogDateRange,
+      defaultCodeDateRange: codeDateRangeOptions.find(option => option.value === value.defaultCodeDateRange)?.value
+        ?? defaults.defaultCodeDateRange,
+      defaultStatisticsDateRange: statisticsDateRangeOptions.find(option => option.value === value.defaultStatisticsDateRange)?.value
+        ?? defaults.defaultStatisticsDateRange,
+      lastWorklogTeamId: storedTeamId(value.lastWorklogTeamId),
+      lastCodeTeamId: storedTeamId(value.lastCodeTeamId),
       releaseTab: value.releaseTab === 'favorites' ? 'favorites' : defaults.releaseTab,
       planView: value.planView === 'card' ? 'card' : defaults.planView,
-      rememberProjectFilter: typeof value.rememberProjectFilter === 'boolean'
-        ? value.rememberProjectFilter
-        : defaults.rememberProjectFilter,
-      projectFilterId: Number.isInteger(value.projectFilterId) ? value.projectFilterId as number : null,
       planPageSize: planPageSizes.includes(value.planPageSize as ZhaogangPlanPageSize)
         ? value.planPageSize as ZhaogangPlanPageSize
         : defaults.planPageSize,

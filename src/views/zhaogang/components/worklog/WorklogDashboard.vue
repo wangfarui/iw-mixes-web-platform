@@ -57,7 +57,7 @@
                 @click="refreshDashboard"
               />
             </el-tooltip>
-            <el-radio-group v-model="scope" size="small" @change="changeScope">
+            <el-radio-group :model-value="scope" size="small" @update:model-value="changeScope">
               <el-radio-button value="SELF">我的工时</el-radio-button>
               <el-radio-button value="WORKBENCH_TEAM">团队工时</el-radio-button>
             </el-radio-group>
@@ -226,10 +226,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import { Refresh, TrendCharts, TrophyBase, WarningFilled } from '@element-plus/icons-vue'
 import { getZhaogangWorklogSync, getZhaogangWorklogEntriesPage, getZhaogangWorklogIssueCheck, getZhaogangWorklogOptions, getZhaogangWorklogReport } from '@/api/zhaogang'
+import {
+  defaultWorklogDateRangeForScope, preferredZhaogangTeamId, rememberZhaogangTeamKey,
+  worklogDateRangeOptions as entryShortcuts
+} from '@/services/zhaogangPreferences'
 import type {
+  ZhaogangPreferences,
+  ZhaogangWorklogDateRange,
   ZhaogangWorklogOptions,
   ZhaogangWorklogSyncStatus,
   ZhaogangWorklogIssueCheck,
@@ -245,10 +251,12 @@ import WorklogWeekList from './WorklogWeekList.vue'
 import WorklogAbsenceDialog from './WorklogAbsenceDialog.vue'
 import WorklogCoverageNotice from './WorklogCoverageNotice.vue'
 
+const preferences = inject<Ref<ZhaogangPreferences>>('zhaogangPreferences')
+const rememberTeam = inject(rememberZhaogangTeamKey, undefined)
 const syncState = ref<ZhaogangWorklogSyncStatus | null>(null)
 const syncBusy = ref(false)
 const syncError = ref('')
-const scope = ref<ZhaogangWorklogScope>('SELF')
+const scope = ref<ZhaogangWorklogScope>(preferences?.value.defaultWorklogScope ?? 'SELF')
 const presentationMode = ref<'TREND' | 'RANKING'>('TREND')
 const rankingMetric = ref<ZhaogangWorklogRankingMetric>('UTILIZATION_RATE')
 const workbenchTeamId = ref<number | null>(null)
@@ -280,15 +288,10 @@ const absenceDialogVisible = ref(false)
 const absenceLoading = computed(() => statisticsLoading.value)
 const absenceError = computed(() => statisticsError.value)
 const absenceReport = computed(() => report.value?.absences ?? null)
-const entryShortcuts = [
-  { value: 'week', label: '本周' },
-  { value: 'lastWeek', label: '上周' },
-  { value: 'month', label: '本月' },
-  { value: 'lastMonth', label: '上月' }
-] as const
-type EntryShortcut = (typeof entryShortcuts)[number]['value']
 type EntryRange = [string, string]
-const entryRange = ref<EntryRange | null>(entryShortcutRanges().month)
+const defaultEntryRange = (scope: ZhaogangWorklogScope) =>
+  entryShortcutRanges()[defaultWorklogDateRangeForScope(scope, preferences?.value.defaultWorklogDateRange)]
+const entryRange = ref<EntryRange | null>(defaultEntryRange(scope.value))
 const entryRangeTooLong = computed(() => {
   if (!entryRange.value) return false
   const [from, to] = entryRange.value
@@ -462,8 +465,8 @@ const loadOptions = async () => {
       workbenchTeamId.value = null
       resetScopeResults()
     }
-    if (scope.value === 'WORKBENCH_TEAM' && !workbenchTeamId.value && options.value.teams.length) {
-      workbenchTeamId.value = options.value.teams[0].id
+    if (scope.value === 'WORKBENCH_TEAM' && !workbenchTeamId.value) {
+      workbenchTeamId.value = preferredZhaogangTeamId(options.value.teams, preferences?.value.lastWorklogTeamId)
     }
   } catch (error) {
     optionsError.value = error instanceof Error ? error.message : 'Dev Hub 团队加载失败，我的工时仍可使用'
@@ -732,9 +735,11 @@ const resetScopeResults = () => {
 }
 
 const changeScope = (value: string | number | boolean | undefined) => {
-  entryRange.value = entryShortcutRanges()[value === 'WORKBENCH_TEAM' ? 'week' : 'month']
+  if (value !== 'WORKBENCH_TEAM' && value !== 'SELF') return
+  scope.value = value
+  entryRange.value = defaultEntryRange(value)
   if (value === 'WORKBENCH_TEAM') {
-    workbenchTeamId.value = options.value?.teams[0]?.id || null
+    workbenchTeamId.value = preferredZhaogangTeamId(options.value?.teams ?? [], preferences?.value.lastWorklogTeamId)
   } else {
     presentationMode.value = 'TREND'
     workbenchTeamId.value = null
@@ -747,10 +752,11 @@ const togglePresentation = () => {
 }
 
 const changeTeam = () => {
+  if (selectedTeam.value) rememberTeam?.('worklog', selectedTeam.value.id)
   resetScopeResults()
 }
 
-const setEntryShortcut = (shortcut: EntryShortcut) => {
+const setEntryShortcut = (shortcut: ZhaogangWorklogDateRange) => {
   if (entriesLoading.value) return
   entryRange.value = entryShortcutRanges()[shortcut]
 }
@@ -765,7 +771,7 @@ function addDays(value: string, days: number) {
   date.setUTCDate(date.getUTCDate() + days)
   return date.toISOString().slice(0, 10)
 }
-function entryShortcutRanges(): Record<EntryShortcut, EntryRange> {
+function entryShortcutRanges(): Record<ZhaogangWorklogDateRange, EntryRange> {
   const parts = new Intl.DateTimeFormat('en', {
     timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric'
   }).formatToParts(new Date())

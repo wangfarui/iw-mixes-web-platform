@@ -2,27 +2,27 @@
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import { Aim, DataAnalysis, InfoFilled, Refresh, Search, Timer, User, UserFilled, WarningFilled } from '@element-plus/icons-vue'
 import { getStatisticsReport } from '@/api/zhaogangStatistics'
-import { codingRoleLabels } from '@/services/zhaogangPreferences'
-import type { ZhaogangSessionStatus } from '@/types/zhaogang'
+import { codingRoleLabels, statisticsDateRangeOptions } from '@/services/zhaogangPreferences'
+import type { ZhaogangPreferences, ZhaogangSessionStatus, ZhaogangStatisticsDateRange } from '@/types/zhaogang'
 import type {
-  CodeMetric, StatisticsMember, StatisticsMetric, StatisticsRangeKind, StatisticsReport, StatisticsRole, WorklogMetric
+  CodeMetric, StatisticsMember, StatisticsMetric, StatisticsReport, StatisticsRole, WorklogMetric
 } from '@/types/zhaogangStatistics'
 import StatisticsRankingPanel from './StatisticsRankingPanel.vue'
 import {
   formatDelta, formatIndicator, formatMetric, formatTime, metricLabels, sampleText, tableMetrics, worklogMetrics
 } from './statisticsPresentation'
 
-type Period = Exclude<StatisticsRangeKind, 'THIS_QUARTER'>
+type Period = ZhaogangStatisticsDateRange | 'CUSTOM'
 
-const periods: { kind: Period; label: string }[] = [
-  { kind: 'THIS_WEEK', label: '本周' }, { kind: 'LAST_WEEK', label: '上周' },
-  { kind: 'THIS_MONTH', label: '本月' }, { kind: 'LAST_MONTH', label: '上月' },
-  { kind: 'CUSTOM', label: '自定义' }
+const periods: { value: Period; label: string }[] = [
+  ...statisticsDateRangeOptions,
+  { value: 'CUSTOM', label: '自定义' }
 ]
 const codeRankingMetrics = ['CHANGED_LINES', 'COMMIT_COUNT', 'ADDITIONS', 'DELETIONS'] as const
 const session = inject<Ref<ZhaogangSessionStatus | null>>('zhaogangSession')
+const preferences = inject<Ref<ZhaogangPreferences>>('zhaogangPreferences')
 const report = ref<StatisticsReport | null>(null)
-const rangeKind = ref<Period>('THIS_MONTH')
+const rangeKind = ref<Period>(preferences?.value.defaultStatisticsDateRange ?? 'THIS_MONTH')
 const customRange = ref<[string, string] | null>(null)
 const datePicker = ref<{ handleOpen: () => void } | null>(null)
 const worklogMetric = ref<WorklogMetric>('UTILIZATION_RATE')
@@ -280,8 +280,8 @@ onBeforeUnmount(() => {
       </div>
       <div class="period-controls">
         <div class="stats-segments" role="group" aria-label="统计范围">
-          <button v-for="period in periods" :key="period.kind" type="button"
-            :aria-pressed="rangeKind === period.kind" @click="choosePeriod(period.kind)">{{ period.label }}</button>
+          <button v-for="period in periods" :key="period.value" type="button"
+            :aria-pressed="rangeKind === period.value" @click="choosePeriod(period.value)">{{ period.label }}</button>
         </div>
         <div class="date-controls">
           <el-date-picker v-if="rangeKind === 'CUSTOM'" ref="datePicker" class="statistics-datepicker"

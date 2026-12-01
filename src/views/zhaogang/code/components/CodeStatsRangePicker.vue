@@ -1,8 +1,9 @@
 <template>
   <div class="code-range-picker">
     <el-radio-group :model-value="option" size="small" @change="changeOption">
-      <el-radio-button value="week">本周</el-radio-button>
-      <el-radio-button value="month">本月</el-radio-button>
+      <el-radio-button v-for="range in codeDateRangeOptions" :key="range.value" :value="range.value">
+        {{ range.label }}
+      </el-radio-button>
       <el-radio-button value="specific">指定月</el-radio-button>
       <el-radio-button value="custom">自定义</el-radio-button>
     </el-radio-group>
@@ -39,6 +40,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { codeDateRangeOptions } from '@/services/zhaogangPreferences'
 import type { ZhaogangCodeStatsRangeOption } from '@/types/zhaogangCodeStats'
 import {
   disableCodeStatsDate,

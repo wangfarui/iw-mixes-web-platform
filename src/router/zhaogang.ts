@@ -36,7 +36,8 @@ const zhaogangRoute: RouteRecordRaw = {
     },
     {
       path: 'code',
-      redirect: '/zhaogang/code/mine',
+      name: '找钢代码入口',
+      component: () => import('@/views/zhaogang/ZhaogangEmptyRoute.vue'),
       meta: { public: true, title: '代码', zhaogangView: 'code' }
     },
     {

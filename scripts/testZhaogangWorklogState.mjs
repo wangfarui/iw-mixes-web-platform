@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { parse, compileScript } from '@vue/compiler-sfc'
-import { createRenderer, nextTick } from 'vue'
+import { createRenderer, nextTick, ref } from 'vue'
 
 // Mount the actual dashboard setup so watchers, request completion order and polling
 // are exercised together. Only its API and child views are replaced.
@@ -13,6 +14,7 @@ const script = compileScript(descriptor, { id: 'worklog-state-test' })
 const compiled = await build({
   stdin: { contents: script.content, loader: 'ts', resolveDir: process.cwd() },
   bundle: true, platform: 'node', format: 'cjs', write: false, external: ['vue'],
+  alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) },
   plugins: [{
     name: 'worklog-test-dependencies',
     setup(builder) {
@@ -46,8 +48,9 @@ let timerId = 0
 globalThis.setTimeout = (fn, delay) => { const id = ++timerId; timers.set(id, { fn, delay }); return id }
 globalThis.clearTimeout = id => timers.delete(id)
 const instances = []
-const mount = async () => {
+const mount = async (preferences = {}) => {
   const app = renderer.createApp(Dashboard)
+  app.provide('zhaogangPreferences', ref(preferences))
   const vm = app.mount({})
   instances.push(app)
   await flush()
@@ -201,6 +204,26 @@ try {
   instances.length = 0
   assert.equal(timers.size, 0, '卸载时必须取消轮询和待执行刷新')
   console.log('worklog dashboard: retained pages, atomic refresh, failure recovery, coalescing and scope cancellation passed')
+
+  const initialQueries = []
+  globalThis.worklogTestApi = {
+    getZhaogangWorklogOptions: async () => ({ teams: [{ id: 1, members: [] }, { id: 2, members: [] }] }),
+    getZhaogangWorklogSync: async () => status,
+    getZhaogangWorklogReport: async (...args) => { initialQueries.push(args.slice(0, 4)); return report }
+  }
+  const preferred = await mount({
+    defaultWorklogScope: 'WORKBENCH_TEAM', defaultWorklogDateRange: 'lastMonth', lastWorklogTeamId: 2
+  })
+  assert.equal(preferred.entryShortcut, 'lastMonth')
+  assert.deepEqual(initialQueries, [[...preferred.entryRange, 'WORKBENCH_TEAM', 2]])
+  preferred.changeScope('SELF')
+  await flush()
+  assert.equal(preferred.entryShortcut, 'lastMonth')
+  assert.deepEqual(initialQueries.at(-1), [...preferred.entryRange, 'SELF', null])
+  const unavailable = await mount({ defaultWorklogScope: 'WORKBENCH_TEAM', lastWorklogTeamId: 99 })
+  assert.equal(unavailable.entryShortcut, 'week')
+  assert.deepEqual(initialQueries.at(-1), [...unavailable.entryRange, 'WORKBENCH_TEAM', 1])
+  console.log('worklog dashboard: preferred scope, date, remembered team and access fallback passed')
 
 } finally {
   instances.forEach(app => app.unmount())

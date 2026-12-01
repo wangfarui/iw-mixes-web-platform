@@ -192,7 +192,7 @@
             </div>
             <div class="toolbar-right">
               <span class="sync-time" :class="{ 'is-syncing': pageSyncLoading }">{{ syncStatusText }}</span>
-              <el-radio-group v-model="viewMode" size="small" @change="changePlanView">
+              <el-radio-group v-model="preferences.planView" size="small" @change="savePreferences">
                 <el-radio-button value="table">表格</el-radio-button>
                 <el-radio-button value="card">卡片</el-radio-button>
               </el-radio-group>
@@ -205,7 +205,7 @@
 
           <div class="plan-list-viewport">
             <el-table
-              v-if="viewMode === 'table' && (catalogLoading || filteredPlans.length)"
+              v-if="preferences.planView === 'table' && (catalogLoading || filteredPlans.length)"
               :data="pagedPlans"
               v-loading="catalogLoading && !buildPlans.length"
               height="100%"
@@ -250,7 +250,7 @@
               </el-table-column>
             </el-table>
 
-            <div v-else-if="viewMode === 'card' && (catalogLoading || filteredPlans.length)" v-loading="catalogLoading && !buildPlans.length" class="plan-cards">
+            <div v-else-if="preferences.planView === 'card' && (catalogLoading || filteredPlans.length)" v-loading="catalogLoading && !buildPlans.length" class="plan-cards">
               <button v-for="plan in pagedPlans" :key="planKey(plan)" type="button" class="plan-card" @click="openPlan(plan)">
                 <div><strong>{{ plan.name }}</strong><span class="card-star" @click.stop="toggleFavorite(plan)">{{ isFavorite(plan) ? '★' : '☆' }}</span></div>
                 <small>{{ plan.projectDisplayName || plan.projectName }}</small>
@@ -280,7 +280,7 @@
           </div>
         </template>
 
-        <WorklogDashboard v-else-if="activeTab === 'worklog'" />
+        <WorklogDashboard v-else-if="activeTab === 'worklog'" :key="`${session.team}:${session.userId}`" />
 
         <template v-else>
           <div class="settings-center">
@@ -358,24 +358,37 @@
                   <el-form label-position="left" label-width="150px" class="preferences-form">
                     <el-form-item label="默认首页">
                       <el-radio-group v-model="preferences.defaultTab" @change="savePreferences">
-                        <el-radio-button value="release">项目发布</el-radio-button>
-                        <el-radio-button value="team">团队</el-radio-button>
-                        <el-radio-button value="iteration">迭代</el-radio-button>
-                        <el-radio-button value="code">代码</el-radio-button>
-                        <el-radio-button value="calendar">日历</el-radio-button>
-                        <el-radio-button value="worklog">工时</el-radio-button>
-                        <el-radio-button value="statistics">统计</el-radio-button>
-                        <el-radio-button value="services">K8s</el-radio-button>
+                        <el-radio-button v-for="option in defaultTabOptions" :key="option.value" :value="option.value">
+                          {{ option.label }}
+                        </el-radio-button>
                       </el-radio-group>
                     </el-form-item>
-                    <el-form-item label="计划默认视图">
-                      <el-radio-group v-model="preferences.planView" @change="applyPlanViewPreference">
-                        <el-radio-button value="table">表格</el-radio-button>
-                        <el-radio-button value="card">卡片</el-radio-button>
+                    <el-form-item label="工时默认视角">
+                      <el-radio-group v-model="preferences.defaultWorklogScope" @change="savePreferences">
+                        <el-radio-button value="SELF">我的工时</el-radio-button>
+                        <el-radio-button value="WORKBENCH_TEAM">团队工时</el-radio-button>
                       </el-radio-group>
                     </el-form-item>
-                    <el-form-item label="记住项目筛选">
-                      <el-switch v-model="preferences.rememberProjectFilter" @change="changeRememberProjectFilter" />
+                    <el-form-item label="工时默认日期范围">
+                      <el-select v-model="preferences.defaultWorklogDateRange" class="preference-select" @change="savePreferences">
+                        <el-option v-for="option in worklogDefaultDateRangeOptions" :key="option.value" v-bind="option" />
+                      </el-select>
+                    </el-form-item>
+                    <el-form-item label="代码默认视角">
+                      <el-radio-group v-model="preferences.defaultCodeScope" @change="savePreferences">
+                        <el-radio-button value="SELF">我的代码</el-radio-button>
+                        <el-radio-button value="WORKBENCH_TEAM">团队代码</el-radio-button>
+                      </el-radio-group>
+                    </el-form-item>
+                    <el-form-item label="代码默认日期范围">
+                      <el-select v-model="preferences.defaultCodeDateRange" class="preference-select" @change="savePreferences">
+                        <el-option v-for="option in codeDateRangeOptions" :key="option.value" v-bind="option" />
+                      </el-select>
+                    </el-form-item>
+                    <el-form-item label="统计默认日期范围">
+                      <el-select v-model="preferences.defaultStatisticsDateRange" class="preference-select" @change="savePreferences">
+                        <el-option v-for="option in statisticsDateRangeOptions" :key="option.value" v-bind="option" />
+                      </el-select>
                     </el-form-item>
                   </el-form>
                   <div class="settings-actions">
@@ -568,7 +581,11 @@ import {
   ZHAOGANG_PERMISSION_EVENT,
   type ZhaogangPermissionPromptDetail
 } from '@/services/zhaogangPermissionPrompt'
-import { codingRoleLabels, defaultZhaogangPreferences, discardLegacyCodingRole, loadZhaogangPreferences, saveZhaogangPreferences } from '@/services/zhaogangPreferences'
+import {
+  codeDateRangeOptions, codingRoleLabels, defaultTabOptions, defaultZhaogangPreferences, discardLegacyCodingRole,
+  loadZhaogangPreferences, rememberZhaogangTeamKey, saveZhaogangPreferences, statisticsDateRangeOptions,
+  worklogDefaultDateRangeOptions
+} from '@/services/zhaogangPreferences'
 import { acknowledgeCurrentZhaogangRelease, loadCurrentZhaogangRelease, zhaogangReleaseLocalPrefix } from '@/services/zhaogangReleaseNotes'
 import {
   queryPlanK8sStatuses,
@@ -586,7 +603,6 @@ import ZhaogangReleaseHistoryDrawer from './components/ZhaogangReleaseHistoryDra
 import ZhaogangAgentSettings from './settings/ZhaogangAgentSettings.vue'
 
 type TabKey = 'skills' | 'release' | 'team' | 'iteration' | 'code' | 'calendar' | 'worklog' | 'statistics' | 'services' | 'settings'
-type ViewMode = 'table' | 'card'
 type BuildabilityFilter = 'buildable' | 'unbuildable' | 'all'
 type PlanWithBuild = ZhaogangBuildPlan
 type ResizedPlanTableColumn = { columnKey?: string }
@@ -637,7 +653,6 @@ const projectFilter = ref<number | 'all'>('all')
 const buildabilityFilter = ref<BuildabilityFilter>('buildable')
 const favoriteOnly = ref(false)
 const favorites = ref<Set<string>>(new Set())
-const viewMode = ref<ViewMode>('table')
 const currentPage = ref(1)
 const pageSize = ref<ZhaogangPlanPageSize>(15)
 const detailVisible = ref(false)
@@ -729,6 +744,10 @@ const routeTab = (): TabKey => {
     : 'release'
 }
 
+const codeHomePath = computed(() => preferences.value.defaultCodeScope === 'WORKBENCH_TEAM'
+  ? '/zhaogang/code/team' : '/zhaogang/code/mine')
+const redirectCodeHome = () => router.replace({ path: codeHomePath.value, query: route.query, hash: route.hash })
+
 const navigateTab = async (tab: TabKey) => {
   if (session.value?.tokenRotationRequired && tab !== 'settings') {
     rotationPromptVisible.value = true
@@ -742,7 +761,7 @@ const navigateTab = async (tab: TabKey) => {
     : tab === 'iteration'
       ? '/zhaogang/iterations'
       : tab === 'code'
-        ? '/zhaogang/code/mine'
+        ? codeHomePath.value
       : tab === 'calendar'
         ? '/zhaogang/calendar'
       : tab === 'services'
@@ -803,11 +822,6 @@ const pagedPlans = computed(() => filteredPlans.value.slice((currentPage.value -
 const currentPageSignature = computed(() => pagedPlans.value.map(planKey).join(','))
 
 watch([keyword, projectFilter, buildabilityFilter, favoriteOnly], () => { currentPage.value = 1 })
-watch(projectFilter, (value) => {
-  if (!session.value || !preferences.value.rememberProjectFilter) return
-  preferences.value.projectFilterId = typeof value === 'number' ? value : null
-  saveZhaogangPreferences(session.value.userId, preferences.value)
-})
 watch(filteredPlans, () => {
   const maximumPage = Math.max(1, Math.ceil(filteredPlans.value.length / pageSize.value))
   if (currentPage.value > maximumPage) currentPage.value = maximumPage
@@ -854,16 +868,14 @@ const applyUserPreferences = async (current: ZhaogangSessionStatus, applyDefault
   const explicitTab = routeTab()
   if (explicitTab !== 'release') {
     activeTab.value = explicitTab
+    if (route.name === '找钢代码入口' && !current.tokenRotationRequired) await redirectCodeHome()
   } else if (applyDefaultTab) {
     activeTab.value = preferences.value.defaultTab
     if (preferences.value.defaultTab !== 'release') void navigateTab(preferences.value.defaultTab)
   }
   favoriteOnly.value = preferences.value.releaseTab === 'favorites'
-  viewMode.value = preferences.value.planView
   pageSize.value = preferences.value.planPageSize
-  projectFilter.value = preferences.value.rememberProjectFilter && preferences.value.projectFilterId
-    ? preferences.value.projectFilterId
-    : 'all'
+  projectFilter.value = 'all'
   if (local.codingRole && current.rolePreference) {
     if (current.rolePreference.roleConfigured) discardLegacyCodingRole(current.userId)
     else await saveCodingRole(local.codingRole, true)
@@ -896,15 +908,15 @@ const savePreferences = () => {
   saveZhaogangPreferences(session.value.userId, preferences.value)
 }
 
+provide(rememberZhaogangTeamKey, (page, teamId) => {
+  const field = page === 'worklog' ? 'lastWorklogTeamId' : 'lastCodeTeamId'
+  preferences.value[field] = teamId
+  savePreferences()
+})
+
 const changeReleaseTab = (value: ZhaogangPreferences['releaseTab']) => {
   favoriteOnly.value = value === 'favorites'
   preferences.value.releaseTab = value
-  savePreferences()
-}
-
-const changePlanView = (value: string | number | boolean | undefined) => {
-  if (value !== 'table' && value !== 'card') return
-  preferences.value.planView = value
   savePreferences()
 }
 
@@ -929,32 +941,18 @@ const cachePlanColumnWidth = (newWidth: number, _oldWidth: number, column: Resiz
   savePreferences()
 }
 
-const applyPlanViewPreference = () => {
-  viewMode.value = preferences.value.planView
-  savePreferences()
-}
-
-const changeRememberProjectFilter = () => {
-  preferences.value.projectFilterId = preferences.value.rememberProjectFilter && typeof projectFilter.value === 'number'
-    ? projectFilter.value
-    : null
-  savePreferences()
-}
-
 const resetPreferences = () => {
   if (!session.value) return
   const {
-    codingRole, autoSyncCreatedChildIssue, defaultRequirementChildType, defaultSubTaskPriority, defaultIterationIssueView
+    codingRole, planView, autoSyncCreatedChildIssue, defaultRequirementChildType, defaultSubTaskPriority, defaultIterationIssueView
   } = preferences.value
   preferences.value = {
-    ...defaultZhaogangPreferences(), codingRole, autoSyncCreatedChildIssue, defaultRequirementChildType, defaultSubTaskPriority,
+    ...defaultZhaogangPreferences(), codingRole, planView, autoSyncCreatedChildIssue, defaultRequirementChildType, defaultSubTaskPriority,
     defaultIterationIssueView
   }
   savePreferences()
   favoriteOnly.value = false
-  viewMode.value = preferences.value.planView
   pageSize.value = preferences.value.planPageSize
-  projectFilter.value = 'all'
   ElMessage.success('本地设置已恢复默认')
 }
 
@@ -1146,6 +1144,7 @@ watch(() => route.fullPath, () => {
     return
   }
   activeTab.value = target
+  if (session.value && route.name === '找钢代码入口') void redirectCodeHome()
 })
 
 const isFavorite = (plan: ZhaogangBuildPlan) => favorites.value.has(planKey(plan))
@@ -1385,6 +1384,7 @@ onBeforeUnmount(() => {
 @media (min-width: 901px) { .workspace-shell--nav-collapsed { grid-template-columns: 64px minmax(0, 1fr); }.workspace-shell--nav-collapsed .workspace-nav { padding-right: 8px; padding-left: 8px; }.workspace-shell--nav-collapsed .workspace-nav-collapse { justify-content: center; padding-right: 0; padding-left: 0; }.workspace-shell--nav-collapsed .workspace-nav-label { display: none; }.workspace-shell--nav-collapsed .workspace-nav button:not(.workspace-nav-toggle) { justify-content: center; gap: 0; padding-right: 0; padding-left: 0; } }
 @media (max-width: 900px) { .steps-grid, .plan-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }.workspace-shell { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }.workspace-nav { flex-direction: row; gap: 7px; padding: 10px 14px; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid #e7ebf2; }.workspace-nav-collapse { display: none; }.workspace-nav button { width: auto; margin: 0; white-space: nowrap; }.workspace-nav .workspace-nav-tools { margin-left: auto; }.settings-layout { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .page-header { padding: 0 16px; }.account-summary > span:not(.el-tag), .account-summary :deep(.el-button) { display: none; }.loading-shell, .workspace-shell { width: 100%; }.onboarding-shell { width: calc(100% - 32px); padding: 38px 16px; }.steps-grid, .plan-cards { grid-template-columns: 1fr; }.workspace-content { padding: 17px 12px; }.content-heading { align-items: flex-start; }.content-heading h2 { font-size: 21px; }.release-toolbar { align-items: stretch; }.toolbar-left, .toolbar-right { width: 100%; }.toolbar-right { justify-content: flex-start; margin-left: 0; }.service-search { flex: 1; min-width: 160px; width: auto; }.project-filter, .buildability-filter { flex: 1; min-width: 120px; width: auto; }.pagination-row { align-items: flex-start; flex-direction: column; gap: 10px; }.build-row { grid-template-columns: 1fr; gap: 6px; }.service-status-heading { align-items: stretch; flex-direction: column; gap: 8px; }.service-status-row { grid-template-columns: 72px 84px minmax(120px, 1fr) 42px; gap: 8px; padding: 8px 9px; }.service-status-row > span:nth-child(4), .service-status-row--header > span:nth-child(4) { display: none; }.service-status-row > span:last-child { text-align: center; }.settings-section { padding: 16px; }.preferences-form :deep(.el-form-item) { display: block; }.preferences-form :deep(.el-form-item__label) { width: 100% !important; justify-content: flex-start; }.preferences-form :deep(.el-form-item__content) { margin-left: 0 !important; } }
+.preference-select { width: 220px; max-width: 100%; }
 @media (max-width: 900px) {
   .settings-nav button { min-width: 136px; flex-basis: 136px; }
   .settings-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }

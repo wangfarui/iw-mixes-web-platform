@@ -1,4 +1,6 @@
 import type { IterationIssueView, TeamIterationIssuePriority, TeamIterationRequirementChildType, TeamIterationRole } from './zhaogangIteration'
+import type { ZhaogangCodeStatsRangeOption } from './zhaogangCodeStats'
+import type { StatisticsRangeKind } from './zhaogangStatistics'
 
 export type ZhaogangCodingRole = TeamIterationRole
 
@@ -37,13 +39,21 @@ export interface ZhaogangAgentTokenCreated {
 
 export type ZhaogangPlanTableColumnKey = 'service' | 'status' | 'branch' | 'builder' | 'duration' | 'startedAt'
 export type ZhaogangPlanPageSize = 10 | 15 | 20 | 50
+export type ZhaogangWorklogDateRange = 'week' | 'lastWeek' | 'month' | 'lastMonth'
+export type ZhaogangCodeDateRange = Extract<ZhaogangCodeStatsRangeOption, 'week' | 'month'>
+export type ZhaogangStatisticsDateRange = Exclude<StatisticsRangeKind, 'THIS_QUARTER' | 'CUSTOM'>
 
 export interface ZhaogangPreferences {
-  defaultTab: 'release' | 'team' | 'iteration' | 'code' | 'calendar' | 'worklog' | 'statistics' | 'services'
+  defaultTab: 'release' | 'iteration' | 'worklog' | 'code' | 'statistics'
+  defaultWorklogScope: ZhaogangWorklogScope
+  defaultCodeScope: ZhaogangWorklogScope
+  defaultWorklogDateRange: ZhaogangWorklogDateRange | 'byScope'
+  defaultCodeDateRange: ZhaogangCodeDateRange
+  defaultStatisticsDateRange: ZhaogangStatisticsDateRange
+  lastWorklogTeamId: number | null
+  lastCodeTeamId: number | null
   releaseTab: 'all' | 'favorites'
   planView: 'table' | 'card'
-  rememberProjectFilter: boolean
-  projectFilterId: number | null
   planPageSize: ZhaogangPlanPageSize
   planTableColumnWidths: Partial<Record<ZhaogangPlanTableColumnKey, number>>
   codingRole: ZhaogangCodingRole | null

@@ -142,6 +142,7 @@ import {
   getCodeStatsStatistics,
   triggerCodeStatsScan
 } from '@/api/zhaogangCodeStats'
+import type { ZhaogangPreferences } from '@/types/zhaogang'
 import type {
   ZhaogangCodeStatsEntryPage,
   ZhaogangCodeStatsOptions,
@@ -173,7 +174,8 @@ import {
 import { monthText, resolveCodeStatsRange, type ResolvedCodeStatsRange } from '@/services/zhaogangCodeStatsRange'
 import { useCodeStatsScanPolling } from './useCodeStatsScanPolling'
 
-const rangeOption = ref<ZhaogangCodeStatsRangeOption>('week')
+const preferences = inject<Ref<ZhaogangPreferences>>('zhaogangPreferences')
+const rangeOption = ref<ZhaogangCodeStatsRangeOption>(preferences?.value.defaultCodeDateRange ?? 'week')
 const month = ref(monthText())
 const customRange = ref<[string, string] | null>(null)
 const initialRange = resolveCodeStatsRange(rangeOption.value, month.value, customRange.value)

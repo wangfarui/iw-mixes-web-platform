@@ -142,6 +142,8 @@ import {
   getCodeStatsStatistics,
   triggerCodeStatsScan
 } from '@/api/zhaogangCodeStats'
+import { preferredZhaogangTeamId, rememberZhaogangTeamKey } from '@/services/zhaogangPreferences'
+import type { ZhaogangPreferences } from '@/types/zhaogang'
 import type {
   ZhaogangCodeStatsOptions,
   ZhaogangCodeStatsRangeOption,
@@ -161,7 +163,9 @@ import { monthText, resolveCodeStatsRange, type ResolvedCodeStatsRange } from '@
 import { useCodeStatsScanPolling } from './useCodeStatsScanPolling'
 
 const router = useRouter()
-const rangeOption = ref<ZhaogangCodeStatsRangeOption>('week')
+const preferences = inject<Ref<ZhaogangPreferences>>('zhaogangPreferences')
+const rememberTeam = inject(rememberZhaogangTeamKey, undefined)
+const rangeOption = ref<ZhaogangCodeStatsRangeOption>(preferences?.value.defaultCodeDateRange ?? 'week')
 const month = ref(monthText())
 const customRange = ref<[string, string] | null>(null)
 const initialRange = resolveCodeStatsRange(rangeOption.value, month.value, customRange.value)
@@ -238,13 +242,8 @@ const loadOptions = async () => {
     const result = await getCodeStatsOptions()
     if (current !== viewGeneration) return
     options.value = result
-    if (!teams.value.length) {
-      teamId.value = null
-      return
-    }
-    if (!teamId.value || !teams.value.some(team => team.id === teamId.value)) {
-      teamId.value = teams.value[0].id
-    }
+    const preferredTeamId = selectedTeam.value?.id ?? preferences?.value.lastCodeTeamId
+    teamId.value = preferredZhaogangTeamId(teams.value, preferredTeamId)
   } catch (error) {
     if (current !== viewGeneration) return
     optionsError.value = error instanceof Error ? error.message : 'Dev Hub 团队加载失败'
@@ -283,6 +282,7 @@ const loadStatistics = async () => {
 }
 
 const changeTeam = () => {
+  if (selectedTeam.value) rememberTeam?.('code', selectedTeam.value.id)
   polling.stop()
   statisticsSequence += 1
   statisticsLoading.value = false
