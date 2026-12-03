@@ -61,6 +61,7 @@ export interface ZhaogangPreferences {
   defaultRequirementChildType: TeamIterationRequirementChildType
   defaultSubTaskPriority: TeamIterationIssuePriority
   defaultIterationIssueView: IterationIssueView
+  defaultIterationIssueExpansion: 'collapsed' | 'expanded'
 }
 
 export interface ZhaogangProject {

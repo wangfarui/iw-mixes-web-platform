@@ -944,11 +944,12 @@ const cachePlanColumnWidth = (newWidth: number, _oldWidth: number, column: Resiz
 const resetPreferences = () => {
   if (!session.value) return
   const {
-    codingRole, planView, autoSyncCreatedChildIssue, defaultRequirementChildType, defaultSubTaskPriority, defaultIterationIssueView
+    codingRole, planView, autoSyncCreatedChildIssue, defaultRequirementChildType, defaultSubTaskPriority,
+    defaultIterationIssueView, defaultIterationIssueExpansion
   } = preferences.value
   preferences.value = {
     ...defaultZhaogangPreferences(), codingRole, planView, autoSyncCreatedChildIssue, defaultRequirementChildType, defaultSubTaskPriority,
-    defaultIterationIssueView
+    defaultIterationIssueView, defaultIterationIssueExpansion
   }
   savePreferences()
   favoriteOnly.value = false

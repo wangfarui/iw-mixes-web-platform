@@ -120,6 +120,15 @@
           >
           <el-table-column v-if="detail.permissions.canEdit" type="selection" width="48" fixed="left" />
           <el-table-column label="类型" width="140" min-width="140" :resizable="false" class-name="issue-type-column">
+            <template #header>
+              <div class="issue-type-header">
+                <span>类型</span>
+                <el-tooltip :content="issueTreeToggleLabel" placement="top">
+                  <el-button text circle size="small" :icon="hasExpandedIssueBranch ? DArrowLeft : DArrowRight"
+                    :aria-label="issueTreeToggleLabel" :disabled="!filteredIssueParentIds.length" @click.stop="toggleIssueBranches" />
+                </el-tooltip>
+              </div>
+            </template>
             <template #default="scope"><el-tag :type="issueTagType(scope.row.issueType)" effect="light">{{ scope.row.issueTypeName }}</el-tag></template>
           </el-table-column>
           <el-table-column label="事项" min-width="330">
@@ -434,7 +443,10 @@
 import { computed, inject, onBeforeUnmount, onMounted, reactive, ref, watch, type Ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowDown, ArrowLeft, Connection, CopyDocument, Delete, Edit, Expand, Link, Plus, RefreshRight, Search, Timer, UserFilled } from '@element-plus/icons-vue'
+import {
+  ArrowDown, ArrowLeft, Connection, CopyDocument, DArrowLeft, DArrowRight, Delete, Edit, Expand,
+  Link, Plus, RefreshRight, Search, Timer, UserFilled
+} from '@element-plus/icons-vue'
 import {
   addTeamIterationChildIssue, addTeamIterationCodingIssue, addTeamIterationRootIssue, bindTeamIterationIssue, deleteTeamIteration, getTeamIteration,
   getTeamIterationIssueCreationOptions, getTeamIterationIssueStatusOptions, getTeamIterationMemberOptions, getTeamIterationSettings, getTeamIterations, registerTeamIterationIssueWorklog,
@@ -517,7 +529,6 @@ const issueView = ref<IterationIssueView>(preferredIssueView.value)
 const issueStatusFilters = ref<string[]>([])
 const expandedIssueIds = ref<number[]>([])
 const filterExpandedIssueIds = ref<number[]>([])
-let expandedIterationId: number | undefined
 const editVisible = ref(false)
 const memberDialogVisible = ref(false)
 const memberEditing = ref(false)
@@ -628,6 +639,7 @@ const filteredIssues = computed(() => filterIterationIssueTree(detail.value?.iss
   assigneeUserId: selectedAssigneeUserId.value,
   statusValues: issueStatusFilters.value
 }))
+const filteredIssueParentIds = computed(() => iterationIssueParentIds(filteredIssues.value))
 const issueStatusMatchCount = computed(() => countIterationIssueStatusMatches(
   detail.value?.issues || [], issueStatusFilters.value, selectedAssigneeUserId.value
 ))
@@ -635,6 +647,11 @@ const visibleExpandedIssueKeys = computed(() => iterationIssueExpandRowKeys([
   ...expandedIssueIds.value,
   ...filterExpandedIssueIds.value
 ]))
+const hasExpandedIssueBranch = computed(() => {
+  const expandedKeys = new Set(visibleExpandedIssueKeys.value)
+  return filteredIssues.value.some(issue => issue.children.length > 0 && expandedKeys.has(String(issue.id)))
+})
+const issueTreeToggleLabel = computed(() => hasExpandedIssueBranch.value ? '全部收起' : '全部展开')
 
 const extractCodingIssueUrls = (value: string) => [...new Set(value.match(/https:\/\/[^\s]*?detail/g)?.map(url => url.trim()) || [])]
 
@@ -661,7 +678,7 @@ const showCodingIssueAssociationFailures = (failures: CodingIssueAssociationFail
 const load = async (refreshFailureMessage?: string) => {
   const iterationId = id()
   const requestId = ++detailRequestId
-  const preserveExpansion = expandedIterationId === iterationId
+  const preserveExpansion = detail.value?.id === iterationId
   selectedIterationId.value = iterationId
   loading.value = true
   selectedIssues.value = []
@@ -675,13 +692,14 @@ const load = async (refreshFailureMessage?: string) => {
     if (requestId !== detailRequestId) return
     detail.value = loadedDetail
     if (!iterationOptionsLoaded) void loadIterationOptions()
-    expandedIssueIds.value = preserveExpansion
-      ? retainExpandedIterationIssueIds(expandedIssueIds.value, loadedDetail.issues)
-      : iterationIssueParentIds(loadedDetail.issues)
-    filterExpandedIssueIds.value = preserveExpansion
-      ? retainExpandedIterationIssueIds(filterExpandedIssueIds.value, loadedDetail.issues)
-      : []
-    expandedIterationId = iterationId
+    if (preserveExpansion) {
+      expandedIssueIds.value = retainExpandedIterationIssueIds(expandedIssueIds.value, loadedDetail.issues)
+      filterExpandedIssueIds.value = retainExpandedIterationIssueIds(filterExpandedIssueIds.value, loadedDetail.issues)
+    } else {
+      const expandByDefault = preferencesRef?.value.defaultIterationIssueExpansion === 'expanded'
+      expandedIssueIds.value = expandByDefault ? iterationIssueParentIds(loadedDetail.issues) : []
+      filterExpandedIssueIds.value = []
+    }
   } catch (error) {
     if (requestId === detailRequestId) {
       if (refreshFailureMessage) ElMessage.warning(refreshFailureMessage)
@@ -817,6 +835,11 @@ const saveCodingIssue = async () => {
 const openIssueEditor = (issue: TeamIterationIssue) => {
   issueEditing.value = issue
   issueEditVisible.value = true
+}
+
+const toggleIssueBranches = () => {
+  expandedIssueIds.value = hasExpandedIssueBranch.value ? [] : filteredIssueParentIds.value
+  filterExpandedIssueIds.value = []
 }
 
 const handleIssueExpandChange = (issue: TeamIterationIssue, expanded: boolean) => {
@@ -1107,7 +1130,7 @@ watch(availableIssueStatusFilterValues, availableValues => {
 watch([assigneeFilter, issueView, issueStatusFilters], () => {
   const focusMatches = selectedAssigneeUserId.value !== undefined || issueView.value === 'completed'
     || (issueView.value === 'custom' && issueStatusFilters.value.length > 0)
-  filterExpandedIssueIds.value = focusMatches ? iterationIssueParentIds(filteredIssues.value) : []
+  filterExpandedIssueIds.value = focusMatches ? filteredIssueParentIds.value : []
 }, { deep: true })
 watch(assigneeOptions, options => {
   const selected = assigneeFilter.value
@@ -1370,6 +1393,8 @@ watch(() => route.params.iterationId, () => {
 .section-header h3 { margin: 0; font-size: 17px; }
 .section-header span { color: #8994a5; font-size: 12px; }
 :deep(.issue-type-column .cell) { padding-right: 4px; padding-left: 8px; text-align: left; white-space: nowrap; }
+.issue-type-header { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.issue-type-header :deep(.el-icon) { transform: rotate(90deg); }
 :deep(.issue-level-1 .issue-type-column .el-table__indent) { padding-left: 6px !important; }
 :deep(.issue-level-2 .issue-type-column .el-table__indent) { padding-left: 12px !important; }
 :deep(.issue-type-column .el-table__expand-icon) { margin-right: 4px; }

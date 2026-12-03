@@ -28,6 +28,13 @@
             <el-option v-for="option in iterationIssueViewOptions" :key="option.value" :label="option.label" :value="option.value" />
           </el-select>
         </el-form-item>
+        <el-form-item label="迭代事项默认查看方式">
+          <el-select :model-value="personalDefaults.defaultIterationIssueExpansion" aria-label="迭代事项默认查看方式"
+            @update:model-value="savePersonalDefault('defaultIterationIssueExpansion', $event)">
+            <el-option label="收起" value="collapsed" />
+            <el-option label="展开" value="expanded" />
+          </el-select>
+        </el-form-item>
       </el-form>
     </section>
 
@@ -82,7 +89,8 @@ const visible = defineModel<boolean>({ required: true })
 const session = inject<Ref<ZhaogangSessionStatus | null>>('zhaogangSession')
 const preferences = inject<Ref<ZhaogangPreferences>>('zhaogangPreferences')
 const personalDefaults = computed(() => preferences?.value ?? defaultZhaogangPreferences())
-type PersonalDefaultKey = 'autoSyncCreatedChildIssue' | 'defaultRequirementChildType' | 'defaultSubTaskPriority' | 'defaultIterationIssueView'
+type PersonalDefaultKey = 'autoSyncCreatedChildIssue' | 'defaultRequirementChildType' | 'defaultSubTaskPriority'
+  | 'defaultIterationIssueView' | 'defaultIterationIssueExpansion'
 const settings = ref<TeamIterationSettings>()
 const loading = ref(false)
 const projectName = ref('')

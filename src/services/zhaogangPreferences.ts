@@ -95,7 +95,8 @@ export const defaultZhaogangPreferences = (): ZhaogangPreferences => ({
   autoSyncCreatedChildIssue: true,
   defaultRequirementChildType: 'SUB_TASK',
   defaultSubTaskPriority: '1',
-  defaultIterationIssueView
+  defaultIterationIssueView,
+  defaultIterationIssueExpansion: 'collapsed'
 })
 
 export const loadZhaogangPreferences = (userId: number): ZhaogangPreferences => {
@@ -143,7 +144,10 @@ export const loadZhaogangPreferences = (userId: number): ZhaogangPreferences => 
         ? value.defaultSubTaskPriority
         : defaults.defaultSubTaskPriority,
       defaultIterationIssueView: iterationIssueViewOptions.find(option => option.value === value.defaultIterationIssueView)?.value
-        ?? defaults.defaultIterationIssueView
+        ?? defaults.defaultIterationIssueView,
+      defaultIterationIssueExpansion: value.defaultIterationIssueExpansion === 'expanded'
+        ? 'expanded'
+        : defaults.defaultIterationIssueExpansion
     }
   } catch {
     return defaults
