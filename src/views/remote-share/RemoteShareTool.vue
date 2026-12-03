@@ -74,7 +74,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage, type UploadFile } from 'element-plus'
 import { DocumentCopy, Download, UploadFilled } from '@element-plus/icons-vue'
 import ToolHomeButton from '@/views/tools/components/ToolHomeButton.vue'
-import { beginRemoteShareBinary, claimRemoteShareTexts, closeRemoteShareSession, completeRemoteShareBinary, createRemoteShareSession, downloadRemoteShareChunk, getRemoteShareState, joinRemoteShareSession, joinRemoteShareSessionByCode, pendingRemoteShareBinaries, receiptRemoteShareBinary, RemoteShareRequestError, sendRemoteShareText, uploadRemoteShareChunk, type RemoteShareDevice } from '@/api/remoteShare'
+import { beginRemoteShareBinary, claimRemoteShareTexts, closeRemoteShareSession, completeRemoteShareBinary, createRemoteShareSession, downloadRemoteShareChunk, getRemoteShareState, joinRemoteShareSession, joinRemoteShareSessionByCode, pendingRemoteShareBinaries, receiptRemoteShareBinary, receiptRemoteShareDirectTransfer, RemoteShareRequestError, sendRemoteShareText, uploadRemoteShareChunk, type RemoteShareDevice } from '@/api/remoteShare'
 import { SMALL_TEXT_BYTES, createSessionSecret, decryptBytes, decryptText, deriveSessionMaterial, encryptBytes, encryptText, readSessionSecret, shareLink, utf8ByteLength, type RemoteShareMaterial } from '@/utils/remote-share/remoteShareProtocol'
 import { RemoteSharePeer } from '@/utils/remote-share/remoteSharePeer'
 
@@ -99,6 +99,12 @@ let directPeer: RemoteSharePeer | undefined
 
 const shareUrl = computed(() => material.value ? shareLink(window.location.origin, readSessionSecret(window.location.hash) || '') : '')
 const expiryText = computed(() => device.value ? new Date(device.value.expiresAt).toLocaleString() : '')
+
+const updateExpiry = (currentDevice: RemoteShareDevice, expiresAt: string) => {
+  if (device.value === currentDevice && Date.parse(expiresAt) > Date.parse(currentDevice.expiresAt)) {
+    currentDevice.expiresAt = expiresAt
+  }
+}
 
 const secretFromInput = (value: string) => {
   const hash = value.includes('#') ? value.slice(value.indexOf('#')) : `#s=${value.replace(/^#?s=/, '')}`
@@ -149,25 +155,34 @@ const activateMaterial = async (nextMaterial: RemoteShareMaterial, nextDevice: R
 }
 
 const refresh = async () => {
-  if (!material.value || !device.value) return
+  const currentMaterial = material.value
+  const currentDevice = device.value
+  if (!currentMaterial || !currentDevice) return
   try {
-    const state = await getRemoteShareState(material.value.roomId, device.value.capability)
+    const state = await getRemoteShareState(currentMaterial.roomId, currentDevice.capability)
+    if (device.value !== currentDevice) return
+    updateExpiry(currentDevice, state.expiresAt)
     paired.value = state.paired
     if (paired.value && !directPeer) startPeer()
-    const pending = await claimRemoteShareTexts(material.value.roomId, device.value.capability)
+    const pending = await claimRemoteShareTexts(currentMaterial.roomId, currentDevice.capability)
+    if (device.value !== currentDevice) return
     for (const item of pending) {
-      const text = await decryptText(material.value.contentKey, item.ciphertext)
+      const text = await decryptText(currentMaterial.contentKey, item.ciphertext)
+      if (device.value !== currentDevice) return
       records.value.unshift({ id: item.id, direction: 'received', text, at: new Date().toLocaleTimeString() })
     }
-    const binaries = await pendingRemoteShareBinaries(material.value.roomId, device.value.capability)
+    const binaries = await pendingRemoteShareBinaries(currentMaterial.roomId, currentDevice.capability)
+    if (device.value !== currentDevice) return
     for (const item of binaries) {
       if (knownPendingFiles.has(item.itemId)) continue
-      const manifest = JSON.parse(await decryptText(material.value.contentKey, item.encryptedManifest)) as { name: string; type: string; kind?: 'file' | 'text' }
+      const manifest = JSON.parse(await decryptText(currentMaterial.contentKey, item.encryptedManifest)) as { name: string; type: string; kind?: 'file' | 'text' }
+      if (device.value !== currentDevice) return
       knownPendingFiles.add(item.itemId)
       const kind = manifest.kind || 'file'
       records.value.unshift({ id: item.itemId, direction: 'received', text: kind === 'text' ? '收到长文本，点击领取后可复制。' : `收到文件：${manifest.name}`, at: new Date().toLocaleTimeString(), file: { itemId: item.itemId, chunks: item.chunks, name: manifest.name, type: manifest.type, kind }, fileKind: kind })
     }
   } catch (error) {
+    if (device.value !== currentDevice) return
     if (error instanceof RemoteShareRequestError && (error.status === 404 || error.status === 410)) {
       clearSession(true)
       return
@@ -177,16 +192,25 @@ const refresh = async () => {
 }
 
 const startPeer = () => {
-  if (!material.value || !device.value || directPeer) return
-  directPeer = new RemoteSharePeer(material.value.roomId, device.value.capability, device.value.slot, async (ciphertext) => {
+  const currentMaterial = material.value
+  const currentDevice = device.value
+  if (!currentMaterial || !currentDevice || directPeer) return
+  directPeer = new RemoteSharePeer(currentMaterial.roomId, currentDevice.capability, currentDevice.slot, async (ciphertext) => {
     try {
-      const text = await decryptText(material.value!.contentKey, ciphertext)
+      const text = await decryptText(currentMaterial.contentKey, ciphertext)
+      if (device.value !== currentDevice) return
       records.value.unshift({ id: crypto.randomUUID(), direction: 'received', text, at: new Date().toLocaleTimeString() })
     } catch { ElMessage.warning('内容接收失败') }
   }, () => undefined, async (encryptedManifest, encryptedChunks) => {
     try {
-      const manifest = JSON.parse(await decryptText(material.value!.contentKey, encryptedManifest)) as { name: string; type: string; kind?: 'file' | 'text' }
-      const parts = await Promise.all(encryptedChunks.map(part => decryptBytes(material.value!.contentKey, part)))
+      const manifest = JSON.parse(await decryptText(currentMaterial.contentKey, encryptedManifest)) as { name: string; type: string; kind?: 'file' | 'text' }
+      const parts = await Promise.all(encryptedChunks.map(part => decryptBytes(currentMaterial.contentKey, part)))
+      if (device.value !== currentDevice) return
+      void receiptRemoteShareDirectTransfer(currentMaterial.roomId, currentDevice.capability)
+        .then(state => updateExpiry(currentDevice, state.expiresAt))
+        .catch(() => {
+          if (device.value === currentDevice) ElMessage.warning('内容已接收，会话续期失败')
+        })
       if (manifest.kind === 'text') {
         const text = await new Blob(parts, { type: manifest.type }).text()
         records.value.unshift({ id: crypto.randomUUID(), direction: 'received', text, at: new Date().toLocaleTimeString() })

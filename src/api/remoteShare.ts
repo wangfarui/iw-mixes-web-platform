@@ -48,6 +48,10 @@ export const getRemoteShareState = (roomId: string, capability: string) => reque
   `/sessions/${encodeURIComponent(roomId)}`, { headers: { 'X-Remote-Share-Capability': capability } }
 )
 
+export const receiptRemoteShareDirectTransfer = (roomId: string, capability: string) => request<RemoteShareSessionState>(
+  `/sessions/${encodeURIComponent(roomId)}/direct-transfers/receipt`, { method: 'POST', body: JSON.stringify({ capability }) }
+)
+
 export const closeRemoteShareSession = (roomId: string, capability: string) => request<void>(`/sessions/${encodeURIComponent(roomId)}/close`, {
   method: 'POST',
   body: JSON.stringify({ capability })
