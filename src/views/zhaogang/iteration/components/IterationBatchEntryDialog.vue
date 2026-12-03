@@ -1,13 +1,19 @@
 <template>
   <el-dialog
     v-model="visible"
-    title="批量录入子工作项"
     width="min(820px, calc(100% - 28px))"
     :close-on-click-modal="false"
     :close-on-press-escape="!submitting"
     :show-close="!submitting"
     @closed="emit('closed')"
   >
+    <template #header="{ titleId, titleClass }">
+      <div class="batch-header">
+        <span :id="titleId" :class="titleClass">批量录入子工作项</span>
+        <span class="batch-today-hours" role="status">{{ todayHoursLabel }}</span>
+      </div>
+    </template>
+
     <div class="batch-parent">
       <span>父事项</span>
       <strong>{{ issueHeading(parentIssue) }}</strong>
@@ -96,9 +102,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Delete, Plus } from '@element-plus/icons-vue'
-import { ZhaogangRequestError } from '@/api/zhaogang'
+import { getZhaogangWorklogReport, ZhaogangRequestError } from '@/api/zhaogang'
 import {
   addTeamIterationChildIssue, getTeamIterationIssueCreationOptions, getTeamIterationIssueStatusOptions,
   registerTeamIterationIssueWorklog, updateTeamIterationIssueStatus
@@ -137,6 +143,11 @@ interface BatchResult {
 }
 
 const visible = ref(true)
+const todayHoursLabel = ref('正在读取今日工时')
+const worklogDate = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'
+})
+const worklogHours = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 })
 const autoSync = computed(() => childIssueAutoSyncAvailability(props.parentIssue, 'SUB_TASK'))
 const syncToCoding = ref(autoSync.value.enabled && props.defaultSyncToCoding)
 const autoRegister = ref(true)
@@ -289,11 +300,41 @@ const submit = async () => {
   }
 }
 
+watch(visible, (open, _, onCleanup) => {
+  if (!open) return
+  const request = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  onCleanup(() => {
+    request.abort()
+    clearTimeout(timer)
+  })
+
+  const loadTodayHours = async () => {
+    const today = worklogDate.format(new Date())
+    try {
+      const { statistics } = await getZhaogangWorklogReport(today, today, 'SELF', undefined, false, request.signal)
+      if (request.signal.aborted) return
+      const hours = statistics.dailyTotals.find(total => total.date === today)?.hours
+      todayHoursLabel.value = statistics.coverage.partial || hours === undefined
+        ? '工时暂不可用'
+        : `今日已登记 ${worklogHours.format(hours)}h`
+    } catch {
+      if (!request.signal.aborted) todayHoursLabel.value = '工时暂不可用'
+    } finally {
+      // 登记成功后由后端异步同步，弹窗打开期间继续读取镜像。
+      if (!request.signal.aborted) timer = setTimeout(loadTodayHours, 15_000)
+    }
+  }
+  void loadTodayHours()
+}, { immediate: true })
+
 onMounted(loadTaskTypes)
 onBeforeUnmount(() => { unmounted = true })
 </script>
 
 <style scoped>
+.batch-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.batch-today-hours { color: var(--el-text-color-secondary); font-size: 12px; white-space: nowrap; }
 .batch-parent { display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px; }
 .batch-parent span { flex: none; color: var(--el-text-color-secondary); }
 .batch-parent strong { overflow-wrap: anywhere; }

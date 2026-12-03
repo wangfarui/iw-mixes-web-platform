@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "currentReleaseId": "zg-2026-12-01-04",
+  "currentReleaseId": "zg-2026-12-03-01",
   "releases": [
     {
       "id": "zg-2026-11-04-01",
@@ -923,6 +923,17 @@
         {
           "type": "IMPROVEMENT",
           "text": "发布页默认显示表格并记住最近选择的表格或卡片视图，每次重新打开时从全部项目开始。"
+        }
+      ]
+    },
+    {
+      "id": "zg-2026-12-03-01",
+      "version": "2.5.5",
+      "publishedAt": "2026-12-03T16:06:30+08:00",
+      "items": [
+        {
+          "type": "IMPROVEMENT",
+          "text": "迭代详情的「批量录入子工作项」弹窗在标题旁显示本人今日已登记工时。"
         }
       ]
     }

@@ -265,12 +265,12 @@ export const updateZhaogangCalendarLeave = (date: string, leave: boolean) => zha
 
 export const getZhaogangWorklogReport = (
   from: string, to: string, scope: ZhaogangWorklogScope,
-  workbenchTeamId?: number | null, refresh = false
+  workbenchTeamId?: number | null, refresh = false, signal?: AbortSignal
 ) => {
   const params = new URLSearchParams({ from, to, scope })
   if (scope === 'WORKBENCH_TEAM' && workbenchTeamId) params.set('workbenchTeamId', String(workbenchTeamId))
   if (refresh) params.set('refresh', 'true')
-  return zhaogangRequest<ZhaogangWorklogRangeReport>(`/worklogs/report?${params}`)
+  return zhaogangRequest<ZhaogangWorklogRangeReport>(`/worklogs/report?${params}`, { signal })
 }
 
 export const getZhaogangWorklogStatistics = (
