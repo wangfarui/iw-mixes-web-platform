@@ -49,8 +49,11 @@
       </section>
 
       <section class="panel records-panel">
-        <h2>收发记录</h2>
-        <el-empty v-if="records.length === 0" description="创建或加入会话后，收发内容会显示在这里。" />
+        <div class="records-header">
+          <h2>收发记录</h2>
+          <el-button text type="danger" :disabled="records.length === 0" @click="clearRecords">清空</el-button>
+        </div>
+        <el-empty v-if="records.length === 0" :description="device ? '暂无收发记录' : '创建或加入会话后，收发内容会显示在这里。'" />
         <article v-for="record in records" :key="record.id" class="record-item" :class="record.direction">
           <div class="record-meta">{{ record.direction === 'sent' ? '已发送' : '已接收' }} · {{ record.at }}</div>
           <img v-if="record.imageUrl" :src="record.imageUrl" :alt="record.text" class="record-image">
@@ -177,6 +180,7 @@ const refresh = async () => {
       if (knownPendingFiles.has(item.itemId)) continue
       const manifest = JSON.parse(await decryptText(currentMaterial.contentKey, item.encryptedManifest)) as { name: string; type: string; kind?: 'file' | 'text' }
       if (device.value !== currentDevice) return
+      if (knownPendingFiles.has(item.itemId)) continue
       knownPendingFiles.add(item.itemId)
       const kind = manifest.kind || 'file'
       records.value.unshift({ id: item.itemId, direction: 'received', text: kind === 'text' ? '收到长文本，点击领取后可复制。' : `收到文件：${manifest.name}`, at: new Date().toLocaleTimeString(), file: { itemId: item.itemId, chunks: item.chunks, name: manifest.name, type: manifest.type, kind }, fileKind: kind })
@@ -346,15 +350,19 @@ const waitForDirectPath = async () => {
 }
 const copyText = async (value: string) => { await navigator.clipboard.writeText(value); ElMessage.success('已复制') }
 const copyShareUrl = () => copyText(shareUrl.value)
+const clearRecords = () => {
+  records.value.forEach(record => { if (record.imageUrl) URL.revokeObjectURL(record.imageUrl) })
+  // Keep the seen file IDs until the session ends so polling cannot restore cleared records.
+  records.value = []
+}
 const clearSession = (ended: boolean) => {
   directPeer?.close()
   directPeer = undefined
   window.clearInterval(pollTimer)
-  records.value.forEach(record => { if (record.imageUrl) URL.revokeObjectURL(record.imageUrl) })
+  clearRecords()
   device.value = undefined
   material.value = undefined
   paired.value = false
-  records.value = []
   knownPendingFiles.clear()
   sessionEnded.value = ended
   window.history.replaceState(null, '', '/tools/remote-share')
@@ -372,7 +380,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.clearInterval(pollTimer)
   directPeer?.close()
-  records.value.forEach(record => { if (record.imageUrl) URL.revokeObjectURL(record.imageUrl) })
+  clearRecords()
 })
 </script>
 
@@ -381,6 +389,8 @@ onBeforeUnmount(() => {
 .tool-header { display: flex; justify-content: space-between; gap: 20px; align-items: flex-start; max-width: 1500px; margin: 0 auto 20px; }
 .tool-header h1 { margin: 4px 0; font-size: 30px; }.tool-header p { margin: 0; color: #64748b; }.eyebrow { color: #4f46e5 !important; font-weight: 700; font-size: 13px; }
 .remote-share-grid { max-width: 1500px; margin: auto; display: grid; grid-template-columns: minmax(260px, .8fr) minmax(360px, 1.1fr) minmax(360px, 1.2fr); gap: 20px; }
+.records-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.records-header h2 { margin: 0; }
 .panel { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 2px 8px rgb(15 23 42 / 6%); padding: 22px; min-height: 480px; }.panel h2 { margin-top: 0; font-size: 19px; }.wide-button { width: 100%; margin-top: 14px; }.status-copy,.hint { color: #64748b; font-size: 13px; line-height: 1.6; }.join-code { margin: 12px 0; color: #4f46e5; font-size: 16px; letter-spacing: .06em; }.join-code strong { font-size: 24px; margin: 0 6px; }.file-summary { margin: 14px 0; color: #334155; }.upload-icon { font-size: 42px; color: #6366f1; }.record-item { margin-bottom: 12px; padding: 12px; border-radius: 10px; background: #f8fafc; }.record-item.sent { border-left: 3px solid #6366f1; }.record-item.received { border-left: 3px solid #10b981; }.record-meta { color: #94a3b8; font-size: 12px; margin-bottom: 8px; }.record-item pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 0; }.record-image { display: block; max-width: 100%; max-height: 220px; margin: 8px 0; border-radius: 8px; object-fit: contain; background: #eef2ff; }.record-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #e5e7eb; }.record-action { height: 30px; margin: 0; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 16px; color: #475569; background: #fff; font-size: 12px; font-weight: 600; }.record-action:hover { color: #4f46e5; border-color: #a5b4fc; background: #eef2ff; }.record-action-primary { color: #fff; border-color: #4f46e5; background: #4f46e5; }.record-action-primary:hover { color: #fff; border-color: #4338ca; background: #4338ca; }.record-action .el-icon { margin-right: 4px; font-size: 14px; }
 @media (max-width: 1080px) { .remote-share-grid { grid-template-columns: 1fr 1fr; }.records-panel { grid-column: 1 / -1; min-height: 260px; } }
 @media (max-width: 700px) { .remote-share-page { padding: 16px; }.tool-header { flex-direction: column; }.remote-share-grid { grid-template-columns: 1fr; }.records-panel { grid-column: auto; } }
