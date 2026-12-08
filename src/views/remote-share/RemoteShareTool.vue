@@ -55,14 +55,16 @@
         </div>
         <el-empty v-if="records.length === 0" :description="device ? '暂无收发记录' : '创建或加入会话后，收发内容会显示在这里。'" />
         <article v-for="record in records" :key="record.id" class="record-item" :class="record.direction">
-          <div class="record-meta">{{ record.direction === 'sent' ? '已发送' : '已接收' }} · {{ record.at }}</div>
-          <img v-if="record.imageUrl" :src="record.imageUrl" :alt="record.text" class="record-image">
-          <pre>{{ record.text }}</pre>
-          <div v-if="record.direction === 'received' || record.file" class="record-actions">
-            <el-button v-if="record.direction === 'received' && !record.file && record.fileKind !== 'file'" class="record-action" @click="copyText(record.text)">
+          <div class="record-header">
+            <span class="record-meta">{{ record.direction === 'sent' ? '已发送' : '已接收' }} · {{ record.at }}</span>
+            <el-button v-if="!record.file && record.fileKind !== 'file'" class="record-action" @click="copyText(record.text)">
               <el-icon><DocumentCopy /></el-icon>复制文本
             </el-button>
-            <el-button v-if="record.file" class="record-action record-action-primary" @click="downloadFile(record)">
+          </div>
+          <img v-if="record.imageUrl" :src="record.imageUrl" :alt="record.text" class="record-image">
+          <pre>{{ record.text }}</pre>
+          <div v-if="record.file" class="record-actions">
+            <el-button class="record-action record-action-primary" @click="downloadFile(record)">
               <el-icon><Download /></el-icon>下载文件
             </el-button>
           </div>
@@ -280,6 +282,7 @@ const sendFile = async () => {
       direction: 'sent',
       text: `已发送文件：${file.name}`,
       at: new Date().toLocaleTimeString(),
+      fileKind: 'file',
       imageUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined
     })
     selectedFile.value = undefined
@@ -391,7 +394,8 @@ onBeforeUnmount(() => {
 .remote-share-grid { max-width: 1500px; margin: auto; display: grid; grid-template-columns: minmax(260px, .8fr) minmax(360px, 1.1fr) minmax(360px, 1.2fr); gap: 20px; }
 .records-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .records-header h2 { margin: 0; }
-.panel { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 2px 8px rgb(15 23 42 / 6%); padding: 22px; min-height: 480px; }.panel h2 { margin-top: 0; font-size: 19px; }.wide-button { width: 100%; margin-top: 14px; }.status-copy,.hint { color: #64748b; font-size: 13px; line-height: 1.6; }.join-code { margin: 12px 0; color: #4f46e5; font-size: 16px; letter-spacing: .06em; }.join-code strong { font-size: 24px; margin: 0 6px; }.file-summary { margin: 14px 0; color: #334155; }.upload-icon { font-size: 42px; color: #6366f1; }.record-item { margin-bottom: 12px; padding: 12px; border-radius: 10px; background: #f8fafc; }.record-item.sent { border-left: 3px solid #6366f1; }.record-item.received { border-left: 3px solid #10b981; }.record-meta { color: #94a3b8; font-size: 12px; margin-bottom: 8px; }.record-item pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 0; }.record-image { display: block; max-width: 100%; max-height: 220px; margin: 8px 0; border-radius: 8px; object-fit: contain; background: #eef2ff; }.record-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #e5e7eb; }.record-action { height: 30px; margin: 0; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 16px; color: #475569; background: #fff; font-size: 12px; font-weight: 600; }.record-action:hover { color: #4f46e5; border-color: #a5b4fc; background: #eef2ff; }.record-action-primary { color: #fff; border-color: #4f46e5; background: #4f46e5; }.record-action-primary:hover { color: #fff; border-color: #4338ca; background: #4338ca; }.record-action .el-icon { margin-right: 4px; font-size: 14px; }
+.record-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.panel { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 2px 8px rgb(15 23 42 / 6%); padding: 22px; min-height: 480px; }.panel h2 { margin-top: 0; font-size: 19px; }.wide-button { width: 100%; margin-top: 14px; }.status-copy,.hint { color: #64748b; font-size: 13px; line-height: 1.6; }.join-code { margin: 12px 0; color: #4f46e5; font-size: 16px; letter-spacing: .06em; }.join-code strong { font-size: 24px; margin: 0 6px; }.file-summary { margin: 14px 0; color: #334155; }.upload-icon { font-size: 42px; color: #6366f1; }.record-item { margin-bottom: 12px; padding: 12px; border-radius: 10px; background: #f8fafc; }.record-item.sent { border-left: 3px solid #6366f1; }.record-item.received { border-left: 3px solid #10b981; }.record-meta { color: #94a3b8; font-size: 12px; }.record-item pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 0; }.record-image { display: block; max-width: 100%; max-height: 220px; margin: 8px 0; border-radius: 8px; object-fit: contain; background: #eef2ff; }.record-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #e5e7eb; }.record-action { height: 30px; margin: 0; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 16px; color: #475569; background: #fff; font-size: 12px; font-weight: 600; }.record-action:hover { color: #4f46e5; border-color: #a5b4fc; background: #eef2ff; }.record-action-primary { color: #fff; border-color: #4f46e5; background: #4f46e5; }.record-action-primary:hover { color: #fff; border-color: #4338ca; background: #4338ca; }.record-action .el-icon { margin-right: 4px; font-size: 14px; }
 @media (max-width: 1080px) { .remote-share-grid { grid-template-columns: 1fr 1fr; }.records-panel { grid-column: 1 / -1; min-height: 260px; } }
 @media (max-width: 700px) { .remote-share-page { padding: 16px; }.tool-header { flex-direction: column; }.remote-share-grid { grid-template-columns: 1fr; }.records-panel { grid-column: auto; } }
 </style>
