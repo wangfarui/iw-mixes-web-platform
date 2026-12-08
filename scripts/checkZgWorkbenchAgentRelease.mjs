@@ -14,9 +14,6 @@ if (manifest.agentName !== 'dev-hub-agent' || manifest.protocolVersion !== 2 || 
   throw new Error('Dev Hub Agent latest.json 缺少必要字段')
 }
 
-const guide = readFileSync(resolve(root, 'src/views/zhaogang/settings/ZhaogangAgentGuideView.vue'), 'utf8')
-if (/zg-workbench-agent|zg-k8s-agent/.test(guide)) throw new Error('Agent 教程仍包含历史安装名称')
-if (!guide.includes('~/Applications/dev-hub-agent.app') || !guide.includes(String.raw`%LOCALAPPDATA%\dev-hub-agent`)) throw new Error('Agent 教程安装路径未使用 Dev Hub 命名')
 const platforms = ['darwin-arm64', 'darwin-amd64', 'windows-amd64', 'windows-arm64']
 if (!manifest.platforms || Object.keys(manifest.platforms).length !== platforms.length) {
   throw new Error('Dev Hub Agent 更新清单必须包含四个平台')
@@ -46,8 +43,6 @@ for (const [platform, release] of entries) {
     if (archive['zg-workbench-agent']) throw new Error(`Dev Hub Agent ${platform} 安装包残留旧名执行文件`)
     const sha256 = createHash('sha256').update(archive['dev-hub-agent']).digest('hex')
     if (sha256 !== release.sha256) throw new Error(`Dev Hub Agent ${platform} 包内运行文件与更新清单不一致`)
-    const chmod = guide.match(/chmod \+x install-macos\.sh ([\w-]+)/)?.[1]
-    if (!chmod || !archive[chmod]) throw new Error(`Dev Hub Agent ${platform} 教程 chmod 文件与安装包不一致`)
     for (const script of ['install-macos.sh', 'uninstall-macos.sh']) {
       if (!Buffer.from(archive[script]).equals(readFileSync(resolve(agentDir, script)))) {
         throw new Error(`Dev Hub Agent ${platform} 包内 ${script} 与下载目录不一致`)

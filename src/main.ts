@@ -13,7 +13,6 @@ import { refreshDictCache } from '@/api/login'
 import { reportToolUsage } from '@/services/toolUsageReporter'
 import authSession from '@/services/authSession'
 import {takePostLoginTarget} from '@/router/auth'
-import {devHubBrand} from '@/utils/devHubBrand'
 // @ts-ignore
 import zhCn from 'element-plus/dist/locale/zh-cn.mjs'
 
@@ -58,19 +57,9 @@ router.afterEach((to, _from, failure) => {
         return;
     }
 
-    const isZhaogangRoute = to.path === '/zhaogang' || to.path.startsWith('/zhaogang/')
-    const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
-    if (favicon) {
-        favicon.href = isZhaogangRoute ? devHubBrand.icon : '/wray.svg'
-    }
-
-    if (isZhaogangRoute) {
-        document.title = devHubBrand.tabTitle
-    } else {
-        const pageTitle = typeof to.meta.title === 'string' ? to.meta.title.trim() : ''
-        const titleSuffix = to.matched.some((route) => route.meta.toolRoot === true) ? '工具箱' : 'IW'
-        document.title = pageTitle ? `${pageTitle} | ${titleSuffix}` : titleSuffix
-    }
+    const pageTitle = typeof to.meta.title === 'string' ? to.meta.title.trim() : ''
+    const titleSuffix = to.matched.some((route) => route.meta.toolRoot === true) ? '工具箱' : 'IW'
+    document.title = pageTitle ? `${pageTitle} | ${titleSuffix}` : titleSuffix
 
     const toolKey = to.meta.toolKey
     if (typeof toolKey === 'string') {

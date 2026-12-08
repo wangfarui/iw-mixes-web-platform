@@ -59,27 +59,6 @@
         <el-col :span="16"></el-col>
         <el-col :span="4" @click="forgetPassword()" style="cursor: pointer; text-align: end">找回密码</el-col>
       </el-row>
-      <div class="public-entry-section">
-        <div class="public-entry-divider"><span>无需登录，直接访问</span></div>
-        <div class="public-entry-grid">
-          <button type="button" class="public-entry-card" aria-label="进入工具箱" @click="goToPublicPage('/tools')">
-            <span class="public-entry-icon public-entry-icon--tools"><el-icon><Tools /></el-icon></span>
-            <span class="public-entry-copy">
-              <strong>工具箱</strong>
-              <small>本地优先的实用工具</small>
-            </span>
-            <el-icon class="public-entry-arrow"><ArrowRight /></el-icon>
-          </button>
-          <button type="button" class="public-entry-card" :aria-label="`进入 ${devHubBrand.name}`" @click="goToPublicPage('/zhaogang')">
-            <img class="public-entry-icon" :src="devHubBrand.icon" alt="" />
-            <span class="public-entry-copy">
-              <strong>{{ devHubBrand.name }}</strong>
-              <small>发布、迭代与工时协作</small>
-            </span>
-            <el-icon class="public-entry-arrow"><ArrowRight /></el-icon>
-          </button>
-        </div>
-      </div>
     </el-card>
     <div class="login-footer">
       <a href="https://beian.miit.gov.cn/"><span>鄂ICP备2024050235号-1</span></a>&nbsp;&nbsp;
@@ -126,8 +105,6 @@ import {
 } from "@/api/login.ts";
 import router from '@/router'
 import {ElMessage} from "element-plus";
-import {ArrowRight, Tools} from '@element-plus/icons-vue'
-import {devHubBrand} from '@/utils/devHubBrand'
 
 import {useDictStore} from "@/stores/dict";
 import versionPollingService from '@/services/versionPollingService'
@@ -167,10 +144,6 @@ const svg = `
           L 15 15
         " style="stroke-width: 4px; fill: rgba(0, 0, 0, 0)"/>
       `
-
-function goToPublicPage(path) {
-  void router.push(path)
-}
 
 // 密码登录
 function loginByPassword() {
@@ -343,100 +316,6 @@ function forgetPassword() {
   box-shadow: 0 16px 40px rgba(44, 65, 101, .08);
 }
 
-.public-entry-section {
-  margin-top: 22px;
-}
-
-.public-entry-divider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: #9099a8;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.public-entry-divider::before,
-.public-entry-divider::after {
-  height: 1px;
-  flex: 1;
-  background: #e8ebf1;
-  content: '';
-}
-
-.public-entry-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 14px;
-}
-
-.public-entry-card {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: 34px minmax(0, 1fr) 14px;
-  align-items: center;
-  gap: 9px;
-  padding: 12px 10px;
-  color: #334158;
-  text-align: left;
-  background: #fafbfe;
-  border: 1px solid #e6eaf1;
-  border-radius: 10px;
-  cursor: pointer;
-  transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
-}
-
-.public-entry-card:hover,
-.public-entry-card:focus-visible {
-  border-color: #9fbcf2;
-  box-shadow: 0 7px 18px rgba(52, 96, 174, .1);
-  outline: none;
-  transform: translateY(-1px);
-}
-
-.public-entry-icon {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border-radius: 9px;
-  font-size: 17px;
-}
-
-.public-entry-icon--tools {
-  color: #376fdd;
-  background: #eaf1ff;
-}
-
-.public-entry-copy {
-  min-width: 0;
-}
-
-.public-entry-copy strong,
-.public-entry-copy small {
-  display: block;
-}
-
-.public-entry-copy strong {
-  font-size: 13px;
-  line-height: 1.3;
-}
-
-.public-entry-copy small {
-  margin-top: 3px;
-  overflow: hidden;
-  color: #8a94a4;
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.public-entry-arrow {
-  color: #a5adba;
-  font-size: 13px;
-}
-
 .login-footer {
   position: fixed;
   bottom: 20px;
@@ -454,10 +333,6 @@ function forgetPassword() {
   .login-page {
     align-items: center;
     padding-top: 30px;
-  }
-
-  .public-entry-grid {
-    grid-template-columns: 1fr;
   }
 }
 </style>
